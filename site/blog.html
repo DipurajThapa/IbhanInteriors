@@ -272,15 +272,17 @@
 
       async function loadBlog() {
         let posts = [];
+        let cmsLoaded = false;
         try {
           const res = await fetch('/api/cms/posts?status=published', { cache: 'no-store' });
           if (res.ok) {
             const payload = await res.json();
-            posts = payload.posts || [];
+            posts = Array.isArray(payload.posts) ? payload.posts : [];
+            cmsLoaded = true;
           }
         } catch (_) {}
 
-        if (!posts.length && window.IbhanApp) {
+        if (!cmsLoaded && window.IbhanApp) {
           const fallback = await window.IbhanApp.fetchContent();
           posts = (fallback.blog || []).map((p) => ({
             ...p,

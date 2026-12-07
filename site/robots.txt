@@ -1,6 +1,11 @@
 User-agent: *
 Allow: /
 Disallow: /crm.html
+Disallow: /cms.html
+Disallow: /crm
+Disallow: /cms
+Disallow: /staff-login
 Disallow: /api/
+Disallow: /data/
 
 Sitemap: https://ibhaninteriors.com/sitemap.xml

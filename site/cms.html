@@ -29,6 +29,10 @@
         <i data-lucide="plus" class="icon icon--16"></i>
         <span>New Article</span>
       </button>
+      <button type="button" class="btn btn--outline btn--card" id="staffLogoutBtn">
+        <i data-lucide="log-out" class="icon icon--16"></i>
+        <span>Sign Out</span>
+      </button>
     </div>
   </header>
 
@@ -36,12 +40,16 @@
     <section class="page-hero">
       <div class="container">
         <p class="eyebrow">Structured Publishing Backend · SQLite + Local Media Upload</p>
-        <h1>Ibhan Interiors Blog CMS Studio</h1>
-        <p class="section-head__lede" style="margin-top: 8px;">Draft, section, upload images or videos, and publish directly to the Blog Journal.</p>
+        <h1>Ibhan Interiors Blog &amp; Newsletter CMS Studio</h1>
+        <p class="section-head__lede" style="margin-top: 8px;">Draft, section, upload images or videos, publish articles, and automate monthly homeowner newsletters.</p>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;">
+          <a class="btn btn--outline btn--card" href="#blogCmsSection">Blog Articles</a>
+          <a class="btn btn--accent btn--card" href="#newsletterSection">Monthly Newsletter Studio</a>
+        </div>
       </div>
     </section>
 
-    <section class="section">
+    <section class="section" id="blogCmsSection">
       <div class="container cms-shell">
         <!-- Left Sidebar: Post List -->
         <aside class="cms-panel" aria-label="CMS articles list">
@@ -159,6 +167,123 @@
         </section>
       </div>
     </section>
+
+    <!-- Monthly Newsletter CMS & Automation Studio -->
+    <section class="section section--tint" id="newsletterSection">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Automated Monthly Digest · SQLite + Email Queue</p>
+            <h2>Monthly Newsletter CMS Studio</h2>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+            <label style="display:inline-flex; align-items:center; gap:8px; font-size:0.875rem; font-weight:600; padding:8px 12px; background:#fff; border:1px solid var(--line); border-radius:8px;">
+              <input type="checkbox" id="nlAutoToggle" />
+              <span>Auto-Send Scheduled Monthly Issues</span>
+            </label>
+            <button type="button" class="btn btn--outline btn--card" id="nlAutoDraftBtn">
+              <i data-lucide="sparkles" class="icon icon--16"></i>
+              <span>Auto-Draft This Month</span>
+            </button>
+            <button type="button" class="btn btn--accent btn--card" id="nlNewBtn">
+              <i data-lucide="plus" class="icon icon--16"></i>
+              <span>New Issue</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" style="margin-bottom: 20px;">
+          <div class="kpi-card"><span class="kpi-card__label">Active Subscribers</span><span class="kpi-card__val" id="nlStatSubs">0</span></div>
+          <div class="kpi-card"><span class="kpi-card__label">Total Issues</span><span class="kpi-card__val" id="nlStatTotal">0</span></div>
+          <div class="kpi-card"><span class="kpi-card__label">Scheduled Issues</span><span class="kpi-card__val" id="nlStatSched">0</span></div>
+          <div class="kpi-card"><span class="kpi-card__label">Dispatched Issues</span><span class="kpi-card__val" id="nlStatSent">0</span></div>
+        </div>
+
+        <div class="cms-shell">
+          <aside class="cms-panel" aria-label="Monthly newsletter issues list">
+            <strong style="font-size:0.875rem; color: var(--ib-sapphire);">Monthly Issues</strong>
+            <div id="nlCampaignList" style="display:grid; gap:8px; margin-top:8px;"></div>
+          </aside>
+
+          <section class="cms-panel" aria-label="Newsletter issue editor">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--line);">
+              <div>
+                <p class="eyebrow" id="nlEditorMode" style="margin-bottom:2px;">Monthly Issue Editor</p>
+                <h3 id="nlEditorTitle" style="font-size:1.25rem;">Select or auto-draft a monthly issue</h3>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button type="button" class="btn btn--outline btn--card" id="nlPreviewBtn">Preview HTML</button>
+                <button type="button" class="btn btn--outline btn--card" id="nlDeleteBtn" style="color: var(--error); border-color: rgba(180,35,24,0.3);">Delete</button>
+              </div>
+            </div>
+
+            <form id="nlForm" class="enquiry-form" novalidate>
+              <input type="hidden" id="nlId" value="" />
+              <div class="form-row-2">
+                <div class="field"><label for="nlMonth">Issue Month (YYYY-MM) *</label><input id="nlMonth" type="month" required /></div>
+                <div class="field"><label for="nlTitle">Campaign Name *</label><input id="nlTitle" type="text" required placeholder="e.g., December 2026 Home Planning Digest" /></div>
+              </div>
+              <div class="form-row-2">
+                <div class="field"><label for="nlSubject">Email Subject *</label><input id="nlSubject" type="text" required placeholder="Ibhan Interiors · Monthly Home Planning Notes" /></div>
+                <div class="field"><label for="nlPreheader">Preheader Text</label><input id="nlPreheader" type="text" placeholder="3 practical guides for 2-BHK &amp; 3-BHK homeowners" /></div>
+              </div>
+              <div class="field"><label for="nlIntro">Editorial Intro Note</label><textarea id="nlIntro" style="min-height: 92px;" placeholder="Write a calm monthly note for subscribers..."></textarea></div>
+
+              <div class="cms-block-card">
+                <strong style="font-size:0.875rem; color: var(--ib-sapphire); display:block; margin-bottom:8px;">Featured Blog Articles in This Issue</strong>
+                <div id="nlPostChecklist" style="display:grid; gap:6px;"></div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field"><label for="nlCtaLabel">Primary Button Label</label><input id="nlCtaLabel" type="text" value="Book Floor-Plan Review" /></div>
+                <div class="field"><label for="nlCtaUrl">Primary Button URL</label><input id="nlCtaUrl" type="url" value="https://ibhaninteriors.com/#contact" /></div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field">
+                  <label for="nlStatus">Issue Status</label>
+                  <select id="nlStatus">
+                    <option value="draft">Draft (Not Scheduled)</option>
+                    <option value="scheduled">Scheduled (Auto-Send When Due)</option>
+                  </select>
+                </div>
+                <div class="field"><label for="nlScheduleAt">Scheduled Date &amp; Time (UTC ISO)</label><input id="nlScheduleAt" type="text" placeholder="2026-12-15T09:00:00+00:00" /></div>
+              </div>
+
+              <div class="form-status" id="nlStatusBanner" role="status" aria-live="polite" hidden></div>
+
+              <div class="form-actions" style="display:flex; flex-wrap:wrap; gap:8px;">
+                <button type="submit" class="btn btn--primary btn--card">Save / Schedule Issue</button>
+                <button type="button" class="btn btn--accent btn--card" id="nlSendNowBtn">Send to Active Subscribers Now</button>
+              </div>
+            </form>
+
+            <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line);">
+              <h4 style="font-size:1rem; margin-bottom:8px;">Subscribers (<span id="nlSubCountLabel">0</span>)</h4>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>Email</th><th>Source Page</th><th>Status</th><th>Joined</th></tr></thead>
+                  <tbody id="nlSubsBody"><tr><td colspan="4">Loading subscribers...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <dialog class="enquiry-dialog" id="nlPreviewDialog" aria-labelledby="nlPreviewTitle" style="width: min(700px, calc(100vw - 24px));">
+      <div class="dialog-inner">
+        <div class="dialog-head">
+          <div>
+            <p class="eyebrow">Monthly Newsletter HTML Preview</p>
+            <h2 id="nlPreviewTitle" style="font-size: 1.2rem;">Newsletter Preview</h2>
+          </div>
+          <button type="button" class="dialog-close" id="closeNlPreview"><i data-lucide="x" class="icon icon--16"></i><span>Close</span></button>
+        </div>
+        <iframe id="nlPreviewFrame" title="Newsletter HTML preview" style="width:100%; min-height:440px; border:1px solid var(--line); border-radius:10px; background:#fff;"></iframe>
+      </div>
+    </dialog>
   </main>
 
   <footer class="site-footer">
@@ -490,6 +615,210 @@
       });
 
       fetchPosts();
+
+      // --- Monthly Newsletter CMS Studio ---
+      let nlCampaigns = [];
+      const nlListEl = document.getElementById('nlCampaignList');
+      const nlBannerEl = document.getElementById('nlStatusBanner');
+      const nlPostChecklistEl = document.getElementById('nlPostChecklist');
+
+      function showNlBanner(msg, ok = true) {
+        nlBannerEl.hidden = false;
+        nlBannerEl.className = `form-status ${ok ? 'form-status--success' : 'form-status--error'}`;
+        nlBannerEl.textContent = msg;
+      }
+
+      function renderNlPostChecklist(selectedIds = []) {
+        const selSet = new Set((selectedIds || []).map((x) => Number(x)));
+        const pubPosts = posts.filter((p) => p.status === 'published');
+        nlPostChecklistEl.innerHTML = pubPosts.map((p) => `
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.875rem;">
+            <input type="checkbox" data-nl-post-id="${p.id}" ${selSet.has(Number(p.id)) ? 'checked' : ''} />
+            <span><strong>${esc(p.title)}</strong> <small style="color:var(--ink-muted)">(${esc(p.category)})</small></span>
+          </label>
+        `).join('') || '<p style="font-size:0.875rem; color:var(--ink-muted);">Publish blog articles above to feature them in monthly newsletters.</p>';
+      }
+
+      function loadNlIntoEditor(c) {
+        document.getElementById('nlId').value = c?.id ? String(c.id) : '';
+        document.getElementById('nlEditorMode').textContent = c?.id ? `Issue #${c.id} · ${(c.status || 'draft').toUpperCase()}` : 'New Monthly Issue';
+        document.getElementById('nlEditorTitle').textContent = c?.title || 'Draft Monthly Newsletter';
+        document.getElementById('nlMonth').value = c?.issue_month || new Date().toISOString().slice(0, 7);
+        document.getElementById('nlTitle').value = c?.title || '';
+        document.getElementById('nlSubject').value = c?.subject || '';
+        document.getElementById('nlPreheader').value = c?.preheader || '';
+        document.getElementById('nlIntro').value = c?.intro_text || '';
+        document.getElementById('nlCtaLabel').value = c?.cta_label || 'Book Floor-Plan Review';
+        document.getElementById('nlCtaUrl').value = c?.cta_url || 'https://ibhaninteriors.com/#contact';
+        document.getElementById('nlStatus').value = (c?.status === 'scheduled') ? 'scheduled' : 'draft';
+        document.getElementById('nlScheduleAt').value = c?.scheduled_for || '';
+        renderNlPostChecklist(c?.featured_post_ids || []);
+        renderNlCampaignList();
+      }
+
+      function renderNlCampaignList() {
+        const activeId = document.getElementById('nlId').value;
+        nlListEl.innerHTML = nlCampaigns.map((c) => `
+          <button type="button" class="cms-post-btn${String(c.id) === activeId ? ' is-active' : ''}" data-select-nl="${c.id}">
+            <strong style="font-size:0.875rem;">${esc(c.issue_month)} · ${esc(c.title)}</strong>
+            <span style="font-size:0.75rem; opacity:0.82;">${esc(c.status.toUpperCase())} · Sent ${c.sent_count || 0} / Spooled ${c.spooled_count || 0}</span>
+          </button>
+        `).join('') || '<p style="font-size:0.875rem; color:var(--ink-muted);">No newsletter issues yet. Click "Auto-Draft This Month".</p>';
+        nlListEl.querySelectorAll('[data-select-nl]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const c = nlCampaigns.find((x) => String(x.id) === btn.dataset.selectNl);
+            if (c) loadNlIntoEditor(c);
+          });
+        });
+      }
+
+      async function fetchNewsletters(selectId = null) {
+        const res = await fetch('/api/cms/newsletters', { cache: 'no-store' });
+        if (res.status === 401) { window.location.reload(); return; }
+        const data = await res.json();
+        nlCampaigns = data.campaigns || [];
+        const st = data.stats || {};
+        document.getElementById('nlStatSubs').textContent = st.active_subscribers ?? 0;
+        document.getElementById('nlStatTotal').textContent = st.total_campaigns ?? 0;
+        document.getElementById('nlStatSched').textContent = st.scheduled_campaigns ?? 0;
+        document.getElementById('nlStatSent').textContent = st.sent_campaigns ?? 0;
+        document.getElementById('nlSubCountLabel').textContent = st.total_subscribers ?? 0;
+        if (data.automation_rule) {
+          document.getElementById('nlAutoToggle').checked = Number(data.automation_rule.is_enabled) === 1;
+        }
+        const subs = data.subscribers || [];
+        document.getElementById('nlSubsBody').innerHTML = subs.map((s) => `
+          <tr>
+            <td>${esc(s.email)}</td>
+            <td><small>${esc(s.source_page || '/')}</small></td>
+            <td><span class="tag-pill">${esc((s.status || 'active').toUpperCase())}</span></td>
+            <td><small>${esc((s.created_at || '').slice(0, 10))}</small></td>
+          </tr>
+        `).join('') || '<tr><td colspan="4">No subscribers yet.</td></tr>';
+
+        if (selectId) {
+          const target = nlCampaigns.find((c) => String(c.id) === String(selectId));
+          if (target) return loadNlIntoEditor(target);
+        }
+        if (nlCampaigns.length && !document.getElementById('nlId').value) {
+          loadNlIntoEditor(nlCampaigns[0]);
+        } else {
+          renderNlCampaignList();
+          renderNlPostChecklist();
+        }
+      }
+
+      document.getElementById('nlAutoToggle').addEventListener('change', async (e) => {
+        const nextEnabled = e.target.checked;
+        await fetch('/api/crm/automation/rules/monthly_newsletter_digest', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_enabled: nextEnabled }),
+        });
+        showNlBanner(`Monthly newsletter automation ${nextEnabled ? 'enabled' : 'paused'}.`, true);
+      });
+
+      document.getElementById('nlAutoDraftBtn').addEventListener('click', async () => {
+        const month = document.getElementById('nlMonth').value || new Date().toISOString().slice(0, 7);
+        const res = await fetch('/api/cms/newsletters/auto-draft', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ issue_month: month }),
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          showNlBanner(`Auto-drafted "${data.campaign.title}" with latest published articles.`, true);
+          await fetchNewsletters(data.campaign.id);
+        } else {
+          showNlBanner(data.error || 'Could not auto-draft issue.', false);
+        }
+      });
+
+      document.getElementById('nlNewBtn').addEventListener('click', () => {
+        loadNlIntoEditor({ issue_month: new Date().toISOString().slice(0, 7), status: 'draft', featured_post_ids: [] });
+      });
+
+      document.getElementById('nlForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('nlId').value;
+        const featuredIds = Array.from(nlPostChecklistEl.querySelectorAll('[data-nl-post-id]:checked')).map((el) => Number(el.dataset.nlPostId));
+        const payload = {
+          issue_month: document.getElementById('nlMonth').value.trim(),
+          title: document.getElementById('nlTitle').value.trim(),
+          subject: document.getElementById('nlSubject').value.trim(),
+          preheader: document.getElementById('nlPreheader').value.trim(),
+          intro_text: document.getElementById('nlIntro').value.trim(),
+          featured_post_ids: featuredIds,
+          cta_label: document.getElementById('nlCtaLabel').value.trim(),
+          cta_url: document.getElementById('nlCtaUrl').value.trim(),
+          status: document.getElementById('nlStatus').value,
+          scheduled_for: document.getElementById('nlScheduleAt').value.trim(),
+        };
+        const res = await fetch(id ? `/api/cms/newsletters/${id}` : '/api/cms/newsletters', {
+          method: id ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          showNlBanner(`Saved "${data.campaign.title}" (${data.campaign.status}).`, true);
+          await fetchNewsletters(data.campaign.id);
+        } else {
+          showNlBanner(data.error || 'Could not save newsletter issue.', false);
+        }
+      });
+
+      document.getElementById('nlSendNowBtn').addEventListener('click', async () => {
+        const id = document.getElementById('nlId').value;
+        if (!id) { showNlBanner('Save the issue before sending.', false); return; }
+        const res = await fetch(`/api/cms/newsletters/${id}/send`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'now' }),
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          const c = data.campaign;
+          showNlBanner(`Issue processed: ${c.sent_count} sent, ${c.spooled_count} spooled locally, ${c.failed_count} failed.`, true);
+          await fetchNewsletters(c.id);
+        } else {
+          showNlBanner(data.error || 'Failed to dispatch newsletter.', false);
+        }
+      });
+
+      document.getElementById('nlPreviewBtn').addEventListener('click', async () => {
+        const id = document.getElementById('nlId').value;
+        if (!id) { showNlBanner('Save the issue first to preview HTML.', false); return; }
+        const res = await fetch(`/api/cms/newsletters/${id}/preview`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          document.getElementById('nlPreviewTitle').textContent = data.subject;
+          document.getElementById('nlPreviewFrame').srcdoc = data.html;
+          document.getElementById('nlPreviewDialog')?.showModal();
+        }
+      });
+
+      document.getElementById('closeNlPreview')?.addEventListener('click', () => {
+        document.getElementById('nlPreviewDialog')?.close();
+      });
+
+      document.getElementById('nlDeleteBtn').addEventListener('click', async () => {
+        const id = document.getElementById('nlId').value;
+        if (!id) return;
+        const res = await fetch(`/api/cms/newsletters/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          document.getElementById('nlId').value = '';
+          showNlBanner('Newsletter issue deleted.', true);
+          await fetchNewsletters();
+        }
+      });
+
+      document.getElementById('staffLogoutBtn')?.addEventListener('click', async () => {
+        await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        window.location.reload();
+      });
+
+      fetchNewsletters();
     });
   </script>
 </body>

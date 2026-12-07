@@ -17,7 +17,7 @@
   }
   initIcons();
 
-  // 2. Capture campaign/UTM attribution once per session
+  // 2. Capture campaign/UTM attribution (last-touch per campaign visit)
   const ATTR_KEY = 'ibhan_attribution_v1';
   function getAttribution() {
     let saved = {};
@@ -27,13 +27,24 @@
 
     const params = new URLSearchParams(window.location.search);
     const hasUtm = ['utm_source', 'utm_medium', 'utm_campaign'].some((k) => params.has(k));
-    if (hasUtm || !saved.landing_page) {
+    if (hasUtm) {
       saved = {
-        landing_page: saved.landing_page || window.location.pathname + window.location.search,
-        utm_source: params.get('utm_source') || saved.utm_source || '',
-        utm_medium: params.get('utm_medium') || saved.utm_medium || '',
-        utm_campaign: params.get('utm_campaign') || saved.utm_campaign || '',
-        referrer: saved.referrer || document.referrer || '',
+        landing_page: window.location.pathname + window.location.search,
+        utm_source: params.get('utm_source') || '',
+        utm_medium: params.get('utm_medium') || '',
+        utm_campaign: params.get('utm_campaign') || '',
+        referrer: document.referrer || saved.referrer || '',
+      };
+      try {
+        sessionStorage.setItem(ATTR_KEY, JSON.stringify(saved));
+      } catch (_) {}
+    } else if (!saved.landing_page) {
+      saved = {
+        landing_page: window.location.pathname + window.location.search,
+        utm_source: '',
+        utm_medium: '',
+        utm_campaign: '',
+        referrer: document.referrer || '',
       };
       try {
         sessionStorage.setItem(ATTR_KEY, JSON.stringify(saved));
@@ -52,6 +63,7 @@
       landing_page: attribution.landing_page || window.location.pathname,
       utm_source: attribution.utm_source || '',
       utm_medium: attribution.utm_medium || '',
+      utm_campaign: attribution.utm_campaign || '',
       referrer: attribution.referrer || '',
       meta: extra.meta || {},
     };
@@ -376,7 +388,14 @@
         const res = await fetch(`${API}/newsletter`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, source_page: window.location.pathname }),
+          body: JSON.stringify({
+            email,
+            source_page: window.location.pathname,
+            utm_source: attribution.utm_source || '',
+            utm_medium: attribution.utm_medium || '',
+            utm_campaign: attribution.utm_campaign || '',
+            referrer: attribution.referrer || '',
+          }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.subscribed !== true) {

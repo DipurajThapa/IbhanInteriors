@@ -1,0 +1,9 @@
+# Production reverse proxy with automatic HTTPS/TLS for Ibhan Interiors.
+# Run a single backend instance (python tools/server.py) on 127.0.0.1:8090.
+
+ibhaninteriors.com, www.ibhaninteriors.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8090 {
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

@@ -243,7 +243,9 @@
       draw();
     }
 
-    const eqFrame = TOTAL_FRAMES > 1 ? Math.round((f / (TOTAL_FRAMES - 1)) * 451) : 0;
+    const refTotal = (CFG && CFG.desktop && (CFG.desktop.referenceTotal || CFG.desktop.total)) || 452;
+    const refMaxFrame = Math.max(1, refTotal - 1);
+    const eqFrame = TOTAL_FRAMES > 1 ? Math.round((f / (TOTAL_FRAMES - 1)) * refMaxFrame) : 0;
     let activeIdx = -1;
     for (const c of callouts) {
       const show = eqFrame >= c.frameStart && eqFrame <= c.frameEnd;

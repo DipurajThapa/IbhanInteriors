@@ -13,10 +13,15 @@ Optional Environment Variables for live forwarding:
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import html
 import json
 import os
+import posixpath
 import re
+import secrets
+import shutil
 import smtplib
 import sqlite3
 import sys
@@ -26,6 +31,7 @@ import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -33,13 +39,21 @@ from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE_DIR = ROOT / "site"
-DATA_DIR = ROOT / "data"
+DATA_DIR = Path(os.environ.get("IBHAN_DATA_DIR", str(ROOT / "data"))).resolve()
 NOTIF_DIR = DATA_DIR / "notifications"
 EMAIL_OUTBOX_DIR = NOTIF_DIR / "emails"
-UPLOAD_DIR = SITE_DIR / "assets" / "uploads"
+UPLOAD_DIR = Path(os.environ.get("IBHAN_UPLOAD_DIR", str(DATA_DIR / "uploads"))).resolve()
+LEGACY_UPLOAD_DIR = SITE_DIR / "assets" / "uploads"
 DB_PATH = DATA_DIR / "crm.sqlite3"
-CONTENT_PATH = SITE_DIR / "data" / "content.json"
+CONTENT_PATH = Path(os.environ.get("IBHAN_CONTENT_PATH", str(DATA_DIR / "content.json"))).resolve()
+SEED_CONTENT_PATH = SITE_DIR / "data" / "content.json"
 AUTOMATION_LOCK = threading.Lock()
+SESSION_COOKIE_NAME = "ibhan_staff_session"
+SESSION_TTL_SECONDS = 12 * 3600
+LOGIN_RATE_LOCK = threading.Lock()
+LOGIN_FAILURES: dict[str, list[float]] = {}
+LOGIN_MAX_ATTEMPTS = 8
+LOGIN_WINDOW_SEC = 300
 
 ALLOWED_UPLOAD_EXTS = {
     ".webp": "image",
@@ -81,6 +95,131 @@ def normalize_email(raw: str) -> str:
     return (raw or "").strip().lower()
 
 
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def is_valid_email(raw: str) -> bool:
+    return bool(EMAIL_RE.match(normalize_email(raw)))
+
+
+def is_valid_phone(raw: str) -> bool:
+    digits = normalize_phone(raw)
+    return 8 <= len(digits) <= 15
+
+
+def is_valid_date_str(raw: str, *, allow_year_month: bool = False) -> bool:
+    val = (raw or "").strip()
+    if not val:
+        return True
+    for fmt in (("%Y-%m-%d", "%Y-%m") if allow_year_month else ("%Y-%m-%d",)):
+        try:
+            datetime.strptime(val, fmt)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def is_valid_budget(raw: str) -> bool:
+    val = (raw or "").strip()
+    if not val:
+        return True
+    if len(val) > 80:
+        return False
+    if re.search(r"(?:^|\s)-\s*\d", val):
+        return False
+    return True
+
+
+def _get_or_create_secret_file(path: Path, generator: Any) -> str:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        val = path.read_text(encoding="utf-8").strip()
+        if val:
+            return val
+    val = generator()
+    path.write_text(val, encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return val
+
+
+def get_staff_password() -> str:
+    env_pw = (os.environ.get("IBHAN_STAFF_PASSWORD") or os.environ.get("ADMIN_PASSWORD") or "").strip()
+    if env_pw:
+        return env_pw
+    if os.environ.get("IBHAN_ENV", "").strip().lower() == "production" and not os.environ.get("IBHAN_STAFF_PASSWORD_HASH", "").strip():
+        raise RuntimeError("IBHAN_STAFF_PASSWORD or IBHAN_STAFF_PASSWORD_HASH must be set when IBHAN_ENV=production.")
+    pw_file = DATA_DIR / ".staff_password"
+    existed = pw_file.exists()
+    pw = _get_or_create_secret_file(pw_file, lambda: secrets.token_urlsafe(16))
+    if not existed:
+        print(f"[Ibhan Auth] Generated local staff password in {pw_file}: {pw}", flush=True)
+    return pw
+
+
+def verify_staff_password(candidate: str) -> bool:
+    if not candidate:
+        return False
+    pw_hash = os.environ.get("IBHAN_STAFF_PASSWORD_HASH", "").strip()
+    if pw_hash.startswith("pbkdf2_sha256$"):
+        parts = pw_hash.split("$", 3)
+        if len(parts) == 4 and parts[1].isdigit():
+            iters = int(parts[1])
+            salt = parts[2].encode("utf-8")
+            expected = parts[3]
+            derived = hashlib.pbkdf2_hmac("sha256", candidate.encode("utf-8"), salt, iters).hex()
+            return hmac.compare_digest(derived, expected)
+    return hmac.compare_digest(candidate, get_staff_password())
+
+
+def is_valid_media_magic(ext: str, blob: bytes) -> bool:
+    if ext == ".png":
+        return blob.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext in (".jpg", ".jpeg"):
+        return blob.startswith(b"\xff\xd8\xff")
+    if ext == ".gif":
+        return blob.startswith(b"GIF87a") or blob.startswith(b"GIF89a")
+    if ext == ".webp":
+        return len(blob) >= 12 and blob[:4] == b"RIFF" and blob[8:12] == b"WEBP"
+    if ext == ".mp4":
+        return len(blob) >= 12 and b"ftyp" in blob[4:12]
+    if ext == ".webm":
+        return blob.startswith(b"\x1a\x45\xdf\xa3")
+    return False
+
+
+def get_session_secret() -> bytes:
+    env_sec = os.environ.get("IBHAN_SESSION_SECRET", "").strip()
+    if env_sec:
+        return env_sec.encode("utf-8")
+    sec_file = DATA_DIR / ".session_secret"
+    return _get_or_create_secret_file(sec_file, lambda: secrets.token_hex(32)).encode("utf-8")
+
+
+def create_session_token() -> str:
+    exp = int(time.time()) + SESSION_TTL_SECONDS
+    nonce = secrets.token_hex(12)
+    payload = f"{exp}.{nonce}"
+    sig = hmac.new(get_session_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def verify_session_token(token: str) -> bool:
+    parts = (token or "").strip().split(".")
+    if len(parts) != 3:
+        return False
+    exp_s, nonce, sig = parts
+    if not exp_s.isdigit() or not nonce:
+        return False
+    if int(exp_s) < int(time.time()):
+        return False
+    expected = hmac.new(get_session_secret(), f"{exp_s}.{nonce}".encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected)
+
+
 def classify_source(utm_source: str, utm_medium: str, referrer: str, cta_source: str) -> str:
     s = (utm_source or "").strip().lower()
     m = (utm_medium or "").strip().lower()
@@ -88,8 +227,12 @@ def classify_source(utm_source: str, utm_medium: str, referrer: str, cta_source:
     c = (cta_source or "").strip().lower()
     if "builder" in s or "outreach" in s or "outreach" in m:
         return "Builder Outreach"
-    if "insta" in s or "instagram" in r or "fb" in s or "social" in m:
+    if "facebook" in s or s == "fb" or s.startswith("fb_") or "facebook." in r or "fb." in r:
+        return "Facebook"
+    if "insta" in s or "instagram" in r:
         return "Instagram"
+    if "social" in m:
+        return "Social"
     if "ref" in s or "referral" in m or "whatsapp" in s:
         return "Referral"
     if "google" in s or "bing" in s or "search" in m or "organic" in m or "google." in r:
@@ -177,7 +320,30 @@ def init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 email TEXT NOT NULL UNIQUE,
                 source_page TEXT DEFAULT '/',
+                status TEXT NOT NULL DEFAULT 'active',
+                unsubscribe_token TEXT DEFAULT '',
                 created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS newsletter_campaigns (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                issue_month TEXT NOT NULL,
+                title TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                preheader TEXT DEFAULT '',
+                intro_text TEXT DEFAULT '',
+                featured_post_ids_json TEXT NOT NULL DEFAULT '[]',
+                cta_label TEXT DEFAULT 'Explore Services & Book Consultation',
+                cta_url TEXT DEFAULT 'https://ibhaninteriors.com/services.html',
+                status TEXT NOT NULL DEFAULT 'draft',
+                scheduled_for TEXT DEFAULT '',
+                sent_at TEXT DEFAULT '',
+                recipient_count INTEGER NOT NULL DEFAULT 0,
+                sent_count INTEGER NOT NULL DEFAULT 0,
+                spooled_count INTEGER NOT NULL DEFAULT 0,
+                failed_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS blog_posts (
@@ -253,11 +419,24 @@ def init_db() -> None:
             ("converted_at", "TEXT DEFAULT ''"),
             ("deal_value", "INTEGER NOT NULL DEFAULT 0"),
             ("auto_followup_paused", "INTEGER NOT NULL DEFAULT 0"),
+            ("submitted_name", "TEXT DEFAULT ''"),
+            ("submitted_phone", "TEXT DEFAULT ''"),
+            ("submitted_email", "TEXT DEFAULT ''"),
         ):
             _ensure_column(conn, "enquiries", col, col_def)
+        for col, col_def in (
+            ("status", "TEXT NOT NULL DEFAULT 'active'"),
+            ("unsubscribe_token", "TEXT DEFAULT ''"),
+        ):
+            _ensure_column(conn, "newsletter_subscribers", col, col_def)
         UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        if not CONTENT_PATH.exists() and SEED_CONTENT_PATH.exists():
+            CONTENT_PATH.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(SEED_CONTENT_PATH, CONTENT_PATH)
         seed_blog_posts_if_empty(conn)
         seed_automation_if_empty(conn)
+    get_staff_password()
+    get_session_secret()
 
 
 def slugify(text: str) -> str:
@@ -487,6 +666,12 @@ def seed_automation_if_empty(conn: sqlite3.Connection) -> None:
             "Flags open enquiries whose next follow-up date is overdue and logs a daily owner reminder without duplicating alerts.",
             1,
         ),
+        (
+            "monthly_newsletter_digest",
+            "Monthly Newsletter Digest Automation",
+            "Automatically dispatches scheduled monthly newsletter campaigns to active subscribers when due.",
+            1,
+        ),
     ]
     for rk, name, desc, enabled in rules:
         conn.execute(
@@ -638,11 +823,11 @@ def compute_lead_score(
     score = 15  # baseline for verified form submission
     if len(normalize_phone(phone)) >= 10:
         score += 20
-    if normalize_email(email):
+    if is_valid_email(email):
         score += 20
-    if budget_range.strip():
+    if budget_range.strip() and is_valid_budget(budget_range):
         score += 15
-    if target_start_date.strip():
+    if target_start_date.strip() and is_valid_date_str(target_start_date, allow_year_month=True):
         score += 10
     loc_l = (location or "").lower()
     if any(k in loc_l for k in SOUTH_CORRIDOR_KEYS):
@@ -726,9 +911,10 @@ def enqueue_template_email(
     *,
     force_delay_hours: int | None = None,
     send_immediately: bool = False,
+    defer_dispatch: bool = False,
 ) -> int | None:
     email_addr = normalize_email(recipient_email)
-    if not email_addr or "@" not in email_addr:
+    if not is_valid_email(email_addr):
         return None
     tpl = conn.execute(
         "SELECT * FROM email_templates WHERE template_key = ? AND is_active = 1",
@@ -739,7 +925,7 @@ def enqueue_template_email(
 
     if enquiry_id > 0:
         dup = conn.execute(
-            "SELECT id FROM email_queue WHERE enquiry_id = ? AND template_key = ? AND status IN ('scheduled', 'sent')",
+            "SELECT id FROM email_queue WHERE enquiry_id = ? AND template_key = ? AND status IN ('scheduled', 'sent', 'spooled')",
             (enquiry_id, template_key),
         ).fetchone()
         if dup is not None:
@@ -762,7 +948,7 @@ def enqueue_template_email(
     qid = int(cur.lastrowid)
     if enquiry_id > 0:
         log_lead_activity(conn, enquiry_id, "email_scheduled", f"Queued '{tpl['name']}' for {email_addr}", "system", now)
-    if send_immediately or delay_h <= 0:
+    if not defer_dispatch and (send_immediately or delay_h <= 0):
         q_row = conn.execute("SELECT * FROM email_queue WHERE id = ?", (qid,)).fetchone()
         if q_row is not None:
             dispatch_email_item(conn, q_row, now)
@@ -777,9 +963,12 @@ def dispatch_email_item(conn: sqlite3.Connection, q_row: sqlite3.Row, now_iso: s
     body_text = q_row["body_text"]
     body_html = q_row["body_html"]
 
-    channel = "local_outbox"
-    err_msg = ""
     smtp_host = os.environ.get("SMTP_HOST", "").strip()
+    channel = "local_outbox"
+    final_status = "spooled"
+    err_msg = "SMTP_HOST not configured; spooled locally"
+    sent_at_val = ""
+
     if smtp_host:
         try:
             msg = EmailMessage()
@@ -797,9 +986,14 @@ def dispatch_email_item(conn: sqlite3.Connection, q_row: sqlite3.Row, now_iso: s
                     server.login(user, pw)
                 server.send_message(msg)
             channel = "smtp_email"
+            final_status = "sent"
+            err_msg = ""
+            sent_at_val = now
         except Exception as exc:
-            err_msg = f"smtp_fallback_local ({exc})"
-            channel = "local_outbox"
+            err_msg = f"SMTP delivery failed ({exc})"
+            channel = "smtp_failed"
+            final_status = "failed"
+            sent_at_val = ""
 
     EMAIL_OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
     html_file = EMAIL_OUTBOX_DIR / f"email_{qid}.html"
@@ -814,8 +1008,11 @@ def dispatch_email_item(conn: sqlite3.Connection, q_row: sqlite3.Row, now_iso: s
                 "recipient_name": q_row["recipient_name"] or "",
                 "template_key": q_row["template_key"],
                 "subject": subject,
+                "status": final_status,
                 "delivery_channel": channel,
-                "sent_at": now,
+                "error_msg": err_msg,
+                "processed_at": now,
+                "sent_at": sent_at_val,
             },
             indent=2,
         ),
@@ -825,19 +1022,24 @@ def dispatch_email_item(conn: sqlite3.Connection, q_row: sqlite3.Row, now_iso: s
     conn.execute(
         """
         UPDATE email_queue
-        SET status = 'sent', sent_at = ?, delivery_channel = ?, error_msg = ?
+        SET status = ?, sent_at = ?, delivery_channel = ?, error_msg = ?
         WHERE id = ?
         """,
-        (now, channel, err_msg, qid),
+        (final_status, sent_at_val, channel, err_msg, qid),
     )
     enq_id = int(q_row["enquiry_id"] or 0)
     if enq_id > 0:
-        conn.execute(
-            "UPDATE enquiries SET last_contacted_at = ?, updated_at = ? WHERE id = ?",
-            (now, now, enq_id),
-        )
-        log_lead_activity(conn, enq_id, "email_sent", f"Sent '{subject}' to {recipient} ({channel})", "system", now)
-    return {"id": qid, "status": "sent", "delivery_channel": channel}
+        if final_status == "sent":
+            conn.execute(
+                "UPDATE enquiries SET last_contacted_at = ?, updated_at = ? WHERE id = ?",
+                (now, now, enq_id),
+            )
+            log_lead_activity(conn, enq_id, "email_sent", f"Sent '{subject}' to {recipient} ({channel})", "system", now)
+        elif final_status == "spooled":
+            log_lead_activity(conn, enq_id, "email_spooled", f"Spooled '{subject}' locally for {recipient} (SMTP disabled)", "system", now)
+        else:
+            log_lead_activity(conn, enq_id, "email_failed", f"Failed sending '{subject}' to {recipient}: {err_msg}", "system", now)
+    return {"id": qid, "status": final_status, "delivery_channel": channel, "error_msg": err_msg}
 
 
 def build_lead_context(lead_row: sqlite3.Row, contact_row: sqlite3.Row | None) -> dict[str, str]:
@@ -856,22 +1058,40 @@ def build_lead_context(lead_row: sqlite3.Row, contact_row: sqlite3.Row | None) -
     }
 
 
+def dispatch_email_ids(email_ids: list[int]) -> list[dict[str, Any]]:
+    results: list[dict[str, Any]] = []
+    if not email_ids:
+        return results
+    now = utc_now()
+    for qid in email_ids:
+        with db_conn() as conn:
+            q_row = conn.execute("SELECT * FROM email_queue WHERE id = ?", (qid,)).fetchone()
+            if q_row is not None and q_row["status"] in ("scheduled", "failed"):
+                results.append(dispatch_email_item(conn, q_row, now))
+    return results
+
+
 def apply_stage_transition(
     conn: sqlite3.Connection,
     lead_id: int,
     target_stage: str,
     *,
+    expected_stage: str | None = None,
     notes: str | None = None,
     next_followup_date: str | None = None,
     deal_value: int | None = None,
     auto_followup_paused: int | None = None,
     actor: str = "owner",
+    defer_dispatch: bool = False,
 ) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM enquiries WHERE id = ?", (lead_id,)).fetchone()
     if row is None:
         raise KeyError("Lead not found")
 
     old_stage = row["stage"]
+    if expected_stage is not None and old_stage != expected_stage:
+        raise ValueError(f"Stage conflict: expected '{expected_stage}', current stage is '{old_stage}'")
+
     now = utc_now()
     final_notes = row["notes"] if notes is None else notes.strip()
     final_deal = int(row["deal_value"] or 0) if deal_value is None else int(deal_value)
@@ -894,6 +1114,8 @@ def apply_stage_transition(
         paused = int(bool(auto_followup_paused))
     elif target_stage in ("Won", "Lost"):
         paused = 1
+    elif old_stage in ("Won", "Lost"):
+        paused = 0
     else:
         paused = int(row["auto_followup_paused"] or 0)
 
@@ -916,6 +1138,7 @@ def apply_stage_transition(
         (target_stage, final_followup, final_notes, final_deal, converted_at, paused, assigned_step, now, lead_id),
     )
 
+    immediate_email_ids: list[int] = []
     if target_stage != old_stage:
         log_lead_activity(conn, lead_id, "stage_change", f"Stage converted: {old_stage} -> {target_stage}", actor, now)
         ev_map = {
@@ -924,21 +1147,31 @@ def apply_stage_transition(
             "Won": "lead_won",
         }
         if target_stage in ev_map:
-            conn.execute(
+            ev_name = ev_map[target_stage]
+            already_ev = conn.execute(
                 """
-                INSERT INTO funnel_events (event_type, audience_tag, source_channel, landing_page, cta_source, meta_json, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                SELECT 1 FROM funnel_events
+                WHERE event_type = ? AND json_extract(meta_json, '$.lead_id') = ?
+                LIMIT 1
                 """,
-                (
-                    ev_map[target_stage],
-                    row["audience_tag"],
-                    row["source_channel"],
-                    row["landing_page"],
-                    row["cta_source"],
-                    json.dumps({"lead_id": lead_id, "from": old_stage, "to": target_stage}),
-                    now,
-                ),
-            )
+                (ev_name, lead_id),
+            ).fetchone()
+            if already_ev is None:
+                conn.execute(
+                    """
+                    INSERT INTO funnel_events (event_type, audience_tag, source_channel, landing_page, cta_source, meta_json, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        ev_name,
+                        row["audience_tag"],
+                        row["source_channel"],
+                        row["landing_page"],
+                        row["cta_source"],
+                        json.dumps({"lead_id": lead_id, "from": old_stage, "to": target_stage}),
+                        now,
+                    ),
+                )
 
         # Cancel superseded pending drip emails from previous stages
         conn.execute(
@@ -951,7 +1184,7 @@ def apply_stage_transition(
         )
 
         # Schedule/dispatch stage-matched email sequence
-        if is_rule_enabled(conn, "drip_sequence_scheduler"):
+        if paused == 0 and is_rule_enabled(conn, "drip_sequence_scheduler"):
             updated_row = conn.execute("SELECT * FROM enquiries WHERE id = ?", (lead_id,)).fetchone()
             contact_row = conn.execute("SELECT * FROM contacts WHERE id = ?", (row["contact_id"],)).fetchone()
             if updated_row is not None and contact_row is not None and contact_row["email"]:
@@ -961,34 +1194,261 @@ def apply_stage_transition(
                     (f"stage:{target_stage}",),
                 ).fetchall()
                 for tpl in tpls:
-                    enqueue_template_email(
+                    is_imm = int(tpl["delay_hours"]) == 0
+                    qid = enqueue_template_email(
                         conn,
                         lead_id,
                         contact_row["email"],
                         contact_row["name"],
                         tpl["template_key"],
                         ctx,
-                        send_immediately=(int(tpl["delay_hours"]) == 0),
+                        send_immediately=is_imm,
+                        defer_dispatch=defer_dispatch,
                     )
+                    if qid is not None and is_imm and defer_dispatch:
+                        immediate_email_ids.append(qid)
     elif final_notes != (row["notes"] or ""):
         log_lead_activity(conn, lead_id, "note", f"Updated notes: {final_notes[:120]}", actor, now)
 
     latest = conn.execute("SELECT * FROM enquiries WHERE id = ?", (lead_id,)).fetchone()
-    return dict(latest) if latest else {"id": lead_id, "stage": target_stage}
+    result = dict(latest) if latest else {"id": lead_id, "stage": target_stage}
+    result["_immediate_email_ids"] = immediate_email_ids
+    return result
 
 
-def run_automation_cycle(force_due: bool = False, email_id: int | None = None) -> dict[str, Any]:
+def row_to_campaign(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": int(row["id"]),
+        "issue_month": row["issue_month"],
+        "title": row["title"],
+        "subject": row["subject"],
+        "preheader": row["preheader"] or "",
+        "intro_text": row["intro_text"] or "",
+        "featured_post_ids": json.loads(row["featured_post_ids_json"] or "[]"),
+        "cta_label": row["cta_label"] or "Explore Services & Book Consultation",
+        "cta_url": row["cta_url"] or "https://ibhaninteriors.com/services.html",
+        "status": row["status"] or "draft",
+        "scheduled_for": row["scheduled_for"] or "",
+        "sent_at": row["sent_at"] or "",
+        "recipient_count": int(row["recipient_count"] or 0),
+        "sent_count": int(row["sent_count"] or 0),
+        "spooled_count": int(row["spooled_count"] or 0),
+        "failed_count": int(row["failed_count"] or 0),
+        "created_at": row["created_at"] or "",
+        "updated_at": row["updated_at"] or "",
+    }
+
+
+def render_newsletter_campaign(
+    campaign: dict[str, Any],
+    featured_posts: list[dict[str, Any]],
+    unsubscribe_url: str = "",
+) -> tuple[str, str, str]:
+    subj = campaign["subject"]
+    preheader = campaign.get("preheader") or ""
+    intro = campaign.get("intro_text") or ""
+    cta_label = campaign.get("cta_label") or "Explore Services"
+    cta_url = campaign.get("cta_url") or "https://ibhaninteriors.com/services.html"
+
+    text_lines = [
+        f"Ibhan Interiors · Monthly Home Planning Notes ({campaign['issue_month']})",
+        "",
+        intro,
+        "",
+    ]
+    post_cards_html: list[str] = []
+    for p in featured_posts:
+        post_url = f"https://ibhaninteriors.com/blog.html?post={p['slug']}"
+        text_lines.append(f"- {p['title']} ({p['category']}): {p.get('excerpt') or ''}")
+        text_lines.append(f"  Read: {post_url}")
+        post_cards_html.append(
+            '<div style="margin:0 0 16px;padding:16px;border:1px solid #ECE6DA;border-radius:10px;background:#FAF8F3;">'
+            f'<div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:#B35C3E;font-weight:600;">{html.escape(p["category"])} · {html.escape(p["read_time"])}</div>'
+            f'<h3 style="margin:6px 0;font-size:17px;color:#0E1F3D;">{html.escape(p["title"])}</h3>'
+            f'<p style="margin:0 0 10px;font-size:14px;line-height:1.55;color:#4E5158;">{html.escape(p.get("excerpt") or p.get("subtitle") or "")}</p>'
+            f'<a href="{html.escape(post_url)}" style="font-size:13px;font-weight:600;color:#0E1F3D;text-decoration:underline;">Read Guide →</a>'
+            '</div>'
+        )
+
+    text_lines.extend(["", f"{cta_label}: {cta_url}", "", "Ibhan Interiors · +91 96119 87667"])
+    if unsubscribe_url:
+        text_lines.append(f"Unsubscribe: {unsubscribe_url}")
+
+    intro_html = "".join(
+        f'<p style="margin:0 0 14px;color:#23252B;font-size:15px;line-height:1.6;">{html.escape(line)}</p>'
+        for line in intro.split("\n")
+        if line.strip()
+    )
+    unsub_html = (
+        f' · <a href="{html.escape(unsubscribe_url)}" style="color:#4E5158;">Unsubscribe</a>'
+        if unsubscribe_url
+        else ""
+    )
+    pre_html = (
+        f'<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{html.escape(preheader)}</div>'
+        if preheader
+        else ""
+    )
+    body_html = (
+        '<!doctype html><html><body style="margin:0;padding:24px;background:#F5F1E8;'
+        'font-family:Outfit,Arial,sans-serif;color:#23252B;">'
+        f'{pre_html}'
+        '<div style="max-width:620px;margin:0 auto;background:#FFFFFF;border:1px solid #DFD7C8;'
+        'border-top:4px solid #C2A05A;border-radius:14px;overflow:hidden;">'
+        '<div style="background:#0E1F3D;padding:22px 24px;color:#F5F1E8;">'
+        f'<div style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#C2A05A;">Ibhan Interiors · {html.escape(campaign["issue_month"])}</div>'
+        f'<h2 style="margin:6px 0 0;font-size:21px;font-weight:600;color:#F5F1E8;">{html.escape(subj)}</h2>'
+        '</div>'
+        f'<div style="padding:24px;">{intro_html}'
+        f'{"".join(post_cards_html)}'
+        f'<div style="margin:22px 0 6px;"><a href="{html.escape(cta_url)}" style="display:inline-block;padding:12px 20px;background:#0E1F3D;color:#F5F1E8;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">{html.escape(cta_label)}</a></div>'
+        '<div style="margin-top:22px;padding-top:16px;border-top:1px solid #ECE6DA;font-size:12px;color:#4E5158;">'
+        f'Ibhan Interiors · +91 96119 87667 · ibhaninteriors@gmail.com{unsub_html}'
+        '</div></div></div></body></html>'
+    )
+    return subj, "\n".join(text_lines), body_html
+
+
+def queue_newsletter_campaign(conn: sqlite3.Connection, campaign_id: int, scheduled_for: str | None = None) -> list[int]:
+    c_row = conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (campaign_id,)).fetchone()
+    if c_row is None:
+        raise KeyError("Campaign not found")
+    camp = row_to_campaign(c_row)
+    post_ids = [int(pid) for pid in camp["featured_post_ids"] if str(pid).isdigit()]
+    featured_posts: list[dict[str, Any]] = []
+    if post_ids:
+        placeholders = ",".join("?" for _ in post_ids)
+        rows = conn.execute(
+            f"SELECT * FROM blog_posts WHERE id IN ({placeholders}) ORDER BY published_at DESC, id DESC",
+            post_ids,
+        ).fetchall()
+        featured_posts = [row_to_post(r) for r in rows]
+
+    subs = conn.execute(
+        "SELECT id, email, unsubscribe_token FROM newsletter_subscribers WHERE COALESCE(status, 'active') = 'active' ORDER BY id ASC"
+    ).fetchall()
+    now = utc_now()
+    sched_time = scheduled_for or camp["scheduled_for"] or now
+    tpl_key = f"newsletter_campaign:{campaign_id}"
+    queued_ids: list[int] = []
+    for sub in subs:
+        email_addr = normalize_email(sub["email"])
+        if not is_valid_email(email_addr):
+            continue
+        token = sub["unsubscribe_token"] or secrets.token_urlsafe(12)
+        if not sub["unsubscribe_token"]:
+            conn.execute("UPDATE newsletter_subscribers SET unsubscribe_token = ? WHERE id = ?", (token, sub["id"]))
+        dup = conn.execute(
+            "SELECT id FROM email_queue WHERE template_key = ? AND recipient_email = ? AND status IN ('scheduled', 'sent', 'spooled')",
+            (tpl_key, email_addr),
+        ).fetchone()
+        if dup is not None:
+            continue
+        unsub_url = f"/api/newsletter/unsubscribe?token={token}"
+        subj, body_t, body_h = render_newsletter_campaign(camp, featured_posts, unsub_url)
+        cur = conn.execute(
+            """
+            INSERT INTO email_queue (
+                enquiry_id, recipient_email, recipient_name, template_key,
+                subject, body_text, body_html, scheduled_for, status, created_at
+            ) VALUES (0, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?)
+            """,
+            (email_addr, email_addr.split("@")[0].title(), tpl_key, subj, body_t, body_h, sched_time, now),
+        )
+        queued_ids.append(int(cur.lastrowid))
+
+    conn.execute(
+        """
+        UPDATE newsletter_campaigns
+        SET recipient_count = ?, scheduled_for = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (len(subs), sched_time, now, campaign_id),
+    )
+    return queued_ids
+
+
+def sync_newsletter_campaign_stats(conn: sqlite3.Connection, campaign_id: int) -> dict[str, Any]:
+    tpl_key = f"newsletter_campaign:{campaign_id}"
+    counts = conn.execute(
+        """
+        SELECT
+            SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_cnt,
+            SUM(CASE WHEN status = 'spooled' THEN 1 ELSE 0 END) AS spooled_cnt,
+            SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_cnt,
+            SUM(CASE WHEN status = 'scheduled' THEN 1 ELSE 0 END) AS sched_cnt
+        FROM email_queue
+        WHERE template_key = ?
+        """,
+        (tpl_key,),
+    ).fetchone()
+    sent_c = int(counts["sent_cnt"] or 0) if counts else 0
+    spooled_c = int(counts["spooled_cnt"] or 0) if counts else 0
+    failed_c = int(counts["failed_cnt"] or 0) if counts else 0
+    sched_c = int(counts["sched_cnt"] or 0) if counts else 0
+
+    now = utc_now()
+    if sched_c > 0:
+        new_status = "scheduled"
+        sent_at = ""
+    elif sent_c > 0 and failed_c == 0:
+        new_status = "sent"
+        sent_at = now
+    elif spooled_c > 0 and sent_c == 0 and failed_c == 0:
+        new_status = "spooled"
+        sent_at = ""
+    elif failed_c > 0 and (sent_c > 0 or spooled_c > 0):
+        new_status = "partial"
+        sent_at = now if sent_c > 0 else ""
+    elif failed_c > 0:
+        new_status = "failed"
+        sent_at = ""
+    else:
+        new_status = "sent"
+        sent_at = now
+
+    conn.execute(
+        """
+        UPDATE newsletter_campaigns
+        SET status = ?, sent_at = COALESCE(NULLIF(?, ''), sent_at),
+            sent_count = ?, spooled_count = ?, failed_count = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (new_status, sent_at, sent_c, spooled_c, failed_c, now, campaign_id),
+    )
+    row = conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (campaign_id,)).fetchone()
+    return row_to_campaign(row)
+
+
+def run_automation_cycle(
+    force_due: bool = False,
+    email_id: int | None = None,
+    retry_failed: bool = False,
+) -> dict[str, Any]:
     with AUTOMATION_LOCK:
         now = utc_now()
         today_str = now[:10]
-        summary = {"sent_emails": 0, "scheduled_drips": 0, "auto_advanced": 0, "escalated": 0, "run_at": now}
+        summary = {
+            "sent_emails": 0,
+            "spooled_emails": 0,
+            "failed_emails": 0,
+            "scheduled_drips": 0,
+            "auto_advanced": 0,
+            "escalated": 0,
+            "newsletters_processed": 0,
+            "run_at": now,
+        }
 
         with db_conn() as conn:
             # 1. Dispatch due (or targeted) emails
             if email_id is not None:
                 due_rows = conn.execute(
-                    "SELECT * FROM email_queue WHERE id = ? AND status = 'scheduled'",
+                    "SELECT * FROM email_queue WHERE id = ? AND status IN ('scheduled', 'failed')",
                     (email_id,),
+                ).fetchall()
+            elif retry_failed:
+                due_rows = conn.execute(
+                    "SELECT * FROM email_queue WHERE status = 'failed' ORDER BY id ASC"
                 ).fetchall()
             elif force_due:
                 due_rows = conn.execute(
@@ -1001,10 +1461,15 @@ def run_automation_cycle(force_due: bool = False, email_id: int | None = None) -
                 ).fetchall()
 
             for q_row in due_rows:
-                dispatch_email_item(conn, q_row, now)
-                summary["sent_emails"] += 1
+                res = dispatch_email_item(conn, q_row, now)
+                if res["status"] == "sent":
+                    summary["sent_emails"] += 1
+                elif res["status"] == "spooled":
+                    summary["spooled_emails"] += 1
+                else:
+                    summary["failed_emails"] += 1
 
-            # 2. Auto-advance New leads whose instant welcome email was sent
+            # 2. Auto-advance New leads whose instant welcome email was actually sent by provider
             if is_rule_enabled(conn, "auto_advance_on_welcome"):
                 new_rows = conn.execute(
                     """
@@ -1096,6 +1561,37 @@ def run_automation_cycle(force_due: bool = False, email_id: int | None = None) -
                     (now,),
                 )
 
+            # 5. Dispatch due monthly newsletter campaigns
+            if is_rule_enabled(conn, "monthly_newsletter_digest"):
+                if force_due:
+                    due_camps = conn.execute(
+                        "SELECT id FROM newsletter_campaigns WHERE status = 'scheduled' ORDER BY id ASC"
+                    ).fetchall()
+                else:
+                    due_camps = conn.execute(
+                        "SELECT id FROM newsletter_campaigns WHERE status = 'scheduled' AND scheduled_for != '' AND scheduled_for <= ? ORDER BY id ASC",
+                        (now,),
+                    ).fetchall()
+                for camp_row in due_camps:
+                    cid = int(camp_row["id"])
+                    qids = queue_newsletter_campaign(conn, cid, scheduled_for=now)
+                    for qid in qids:
+                        q_row = conn.execute("SELECT * FROM email_queue WHERE id = ?", (qid,)).fetchone()
+                        if q_row is not None and q_row["status"] == "scheduled":
+                            res = dispatch_email_item(conn, q_row, now)
+                            if res["status"] == "sent":
+                                summary["sent_emails"] += 1
+                            elif res["status"] == "spooled":
+                                summary["spooled_emails"] += 1
+                            else:
+                                summary["failed_emails"] += 1
+                    sync_newsletter_campaign_stats(conn, cid)
+                    summary["newsletters_processed"] += 1
+                conn.execute(
+                    "UPDATE automation_rules SET last_run_at = ?, runs_count = runs_count + ? WHERE rule_key = 'monthly_newsletter_digest'",
+                    (now, 1 if due_camps or force_due else 0),
+                )
+
         return summary
 
 
@@ -1114,11 +1610,11 @@ def db_conn() -> sqlite3.Connection:
     return conn
 
 
-def dispatch_owner_notification(
+def queue_owner_notification(
     conn: sqlite3.Connection,
     enquiry_id: int,
     lead_payload: dict[str, Any],
-) -> int:
+) -> tuple[int, str, str, str, str]:
     owner_email = os.environ.get("OWNER_EMAIL", "ibhaninteriors@gmail.com")
     subject = f"[Ibhan Interiors CRM] New {lead_payload['audience_tag']} Enquiry · {lead_payload['name']} ({lead_payload['project_location']})"
     body = (
@@ -1136,9 +1632,28 @@ def dispatch_owner_notification(
         f"Campaign: {lead_payload.get('utm_campaign') or '-'}\n"
         f"CTA Source: {lead_payload.get('cta_source') or '-'}\n"
     )
+    now = utc_now()
+    cur = conn.execute(
+        """
+        INSERT INTO owner_notifications (enquiry_id, channel, recipient, subject, body, status, created_at)
+        VALUES (?, 'pending', ?, ?, ?, 'pending', ?)
+        """,
+        (enquiry_id, owner_email, subject, body, now),
+    )
+    return int(cur.lastrowid), owner_email, subject, body, now
 
+
+def deliver_owner_notification(
+    notif_id: int,
+    enquiry_id: int,
+    owner_email: str,
+    subject: str,
+    body: str,
+    created_at: str,
+    lead_payload: dict[str, Any],
+) -> None:
     channel = "local_spool"
-    status = "queued_local"
+    status = "spooled_local"
     smtp_host = os.environ.get("SMTP_HOST", "").strip()
     if smtp_host:
         try:
@@ -1158,20 +1673,25 @@ def dispatch_owner_notification(
             channel = "smtp_email"
             status = "sent"
         except Exception as exc:
-            channel = "local_spool"
-            status = f"smtp_fallback_spooled ({exc})"
+            channel = "smtp_failed"
+            status = f"failed ({exc})"
 
-    now = utc_now()
-    cur = conn.execute(
-        """
-        INSERT INTO owner_notifications (enquiry_id, channel, recipient, subject, body, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        (enquiry_id, channel, owner_email, subject, body, status, now),
-    )
-    notif_id = int(cur.lastrowid)
+    webhook_note = ""
+    webhook = os.environ.get("CRM_WEBHOOK_URL", "").strip()
+    if webhook:
+        try:
+            req = urllib.request.Request(
+                webhook,
+                data=json.dumps({"enquiry_id": enquiry_id, **lead_payload}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            urllib.request.urlopen(req, timeout=4).read()
+            webhook_note = "webhook_sent"
+        except Exception as exc:
+            webhook_note = f"webhook_failed ({exc})"
 
-    # Always write verifiable local spool artifact
+    NOTIF_DIR.mkdir(parents=True, exist_ok=True)
     spool_file = NOTIF_DIR / f"notif_{notif_id}.json"
     spool_file.write_text(
         json.dumps(
@@ -1183,27 +1703,21 @@ def dispatch_owner_notification(
                 "subject": subject,
                 "body": body,
                 "status": status,
-                "created_at": now,
+                "webhook_status": webhook_note,
+                "created_at": created_at,
             },
             indent=2,
         ),
         encoding="utf-8",
     )
 
-    webhook = os.environ.get("CRM_WEBHOOK_URL", "").strip()
-    if webhook:
-        try:
-            req = urllib.request.Request(
-                webhook,
-                data=json.dumps({"enquiry_id": enquiry_id, **lead_payload}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            urllib.request.urlopen(req, timeout=4).read()
-        except Exception:
-            pass
-
-    return notif_id
+    with db_conn() as conn:
+        conn.execute(
+            "UPDATE owner_notifications SET channel = ?, status = ? WHERE id = ?",
+            (channel, status if not webhook_note else f"{status}; {webhook_note}", notif_id),
+        )
+        if webhook_note.startswith("webhook_failed"):
+            log_lead_activity(conn, enquiry_id, "webhook_failed", f"Owner webhook failed: {webhook_note}", "system")
 
 
 def upsert_contact(
@@ -1217,23 +1731,42 @@ def upsert_contact(
     norm_phone = normalize_phone(phone)
     norm_email = normalize_email(email)
 
-    row = None
-    if norm_phone:
-        row = conn.execute("SELECT id, phone, email FROM contacts WHERE phone = ?", (norm_phone,)).fetchone()
-    if row is None and norm_email:
-        row = conn.execute("SELECT id, phone, email FROM contacts WHERE email = ?", (norm_email,)).fetchone()
+    phone_row = (
+        conn.execute("SELECT id, name, phone, email FROM contacts WHERE phone = ?", (norm_phone,)).fetchone()
+        if norm_phone
+        else None
+    )
+    email_row = (
+        conn.execute("SELECT id, name, phone, email FROM contacts WHERE email = ?", (norm_email,)).fetchone()
+        if norm_email
+        else None
+    )
 
+    # Prevent silent merges when phone and email point to two different existing contacts
+    if phone_row is not None and email_row is not None and int(phone_row["id"]) != int(email_row["id"]):
+        cur = conn.execute(
+            """
+            INSERT INTO contacts (name, phone, email, audience_tag, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (name, norm_phone, norm_email, audience_tag, now, now),
+        )
+        return int(cur.lastrowid)
+
+    row = phone_row if phone_row is not None else email_row
     if row is not None:
         cid = int(row["id"])
         new_phone = norm_phone or row["phone"]
         new_email = norm_email or row["email"]
+        # Preserve existing contact name if already present; enquiry stores its own submitted_name snapshot
+        keep_name = row["name"] or name
         conn.execute(
             """
             UPDATE contacts
             SET name = ?, phone = ?, email = ?, audience_tag = ?, updated_at = ?
             WHERE id = ?
             """,
-            (name, new_phone, new_email, audience_tag, now, cid),
+            (keep_name, new_phone, new_email, audience_tag, now, cid),
         )
         return cid
 
@@ -1247,6 +1780,63 @@ def upsert_contact(
     return int(cur.lastrowid)
 
 
+STAFF_LOGIN_HTML = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Staff Sign In | Ibhan Interiors</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #F5F1E8; color: #23252B; display: grid; place-items: center; min-height: 100vh; padding: 20px; }
+    .card { width: 100%; max-width: 400px; background: #fff; border: 1px solid #DFD7C8; border-top: 4px solid #C2A05A; border-radius: 14px; padding: 28px; box-shadow: 0 12px 32px rgba(14,31,61,0.08); }
+    .eyebrow { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #9C7938; font-weight: 600; }
+    h1 { margin: 6px 0 8px; font-size: 22px; color: #0E1F3D; }
+    p { margin: 0 0 18px; font-size: 14px; color: #4E5158; line-height: 1.5; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #0E1F3D; }
+    input[type="password"] { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #C8C0B0; border-radius: 8px; font-size: 15px; margin-bottom: 14px; }
+    button { width: 100%; padding: 11px 16px; border: 0; border-radius: 8px; background: #0E1F3D; color: #F5F1E8; font-size: 14px; font-weight: 600; cursor: pointer; }
+    button:hover { background: #17305C; }
+    .err { color: #B42318; font-size: 13px; margin-top: 10px; min-height: 18px; }
+    .back { display: inline-block; margin-top: 14px; font-size: 13px; color: #0E1F3D; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="eyebrow">Ibhan Interiors · Staff Workspace</div>
+    <h1>Staff Sign In</h1>
+    <p>Enter the studio staff password to access CRM leads, automation, and the Blog CMS.</p>
+    <form id="loginForm">
+      <label for="pw">Staff Password</label>
+      <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus />
+      <button type="submit">Sign In</button>
+      <div id="err" class="err" role="alert"></div>
+    </form>
+    <a class="back" href="/">← Back to Ibhan Interiors</a>
+  </main>
+  <script>
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('err');
+      err.textContent = '';
+      const password = document.getElementById('pw').value;
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      if (res.ok) {
+        window.location.reload();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      err.textContent = data.error || 'Invalid password.';
+    });
+  </script>
+</body>
+</html>
+"""
+
+
 class IbhanHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, directory=str(SITE_DIR), **kwargs)
@@ -1255,19 +1845,46 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         pass
 
     def end_headers(self) -> None:
-        clean_path = self.path.split("?", 1)[0]
+        clean_path = self.path.split("?", 1)[0].lower()
         if clean_path.startswith("/api/"):
             self.send_header("Cache-Control", "no-store")
         elif clean_path.endswith((".webp", ".png", ".jpg", ".mp4", ".svg")) and "?v=" in self.path:
             self.send_header("Cache-Control", "public, max-age=86400")
         else:
             self.send_header("Cache-Control", "no-store")
+
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https":
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+
+        if clean_path.startswith("/api/crm/outbox/"):
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'self'",
+            )
+        elif clean_path in ("/crm.html", "/cms.html", "/crm", "/cms", "/staff-login"):
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'")
         super().end_headers()
 
-    def _send_json(self, status: int, payload: Any) -> None:
+    def _send_json(self, status: int, payload: Any, extra_headers: dict[str, str] | None = None) -> None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _send_html(self, status: int, html_text: str) -> None:
+        raw = html_text.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
@@ -1279,8 +1896,127 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         raw = self.rfile.read(length)
         return json.loads(raw.decode("utf-8"))
 
+    @staticmethod
+    def _normalized_path(raw_path: str) -> str:
+        norm = posixpath.normpath("/" + (raw_path or "/").lstrip("/"))
+        if norm != "/" and norm.endswith("/"):
+            norm = norm.rstrip("/")
+        return norm.lower()
+
+    def _client_ip(self) -> str:
+        fwd = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        return fwd or (self.client_address[0] if self.client_address else "unknown")
+
+    def _is_bearer_authenticated(self) -> bool:
+        auth_hdr = (self.headers.get("Authorization") or "").strip()
+        if auth_hdr.lower().startswith("bearer "):
+            token = auth_hdr[7:].strip()
+            api_token = os.environ.get("IBHAN_API_TOKEN", "").strip()
+            if api_token and hmac.compare_digest(token, api_token):
+                return True
+            if verify_staff_password(token):
+                return True
+            if verify_session_token(token):
+                return True
+        return False
+
+    def _is_authenticated(self) -> bool:
+        if self._is_bearer_authenticated():
+            return True
+
+        raw_cookie = self.headers.get("Cookie") or ""
+        if raw_cookie:
+            cookie: SimpleCookie = SimpleCookie()
+            try:
+                cookie.load(raw_cookie)
+            except Exception:
+                return False
+            if SESSION_COOKIE_NAME in cookie:
+                return verify_session_token(cookie[SESSION_COOKIE_NAME].value)
+        return False
+
+    def _check_csrf_origin(self) -> bool:
+        if self._is_bearer_authenticated():
+            return True
+        host = (self.headers.get("Host") or "").strip().lower()
+        origin = (self.headers.get("Origin") or "").strip()
+        referer = (self.headers.get("Referer") or "").strip()
+        if origin:
+            orig_host = urlparse(origin).netloc.lower()
+            if host and orig_host != host:
+                return False
+        elif referer:
+            ref_host = urlparse(referer).netloc.lower()
+            if host and ref_host != host:
+                return False
+        return True
+
+    def _require_staff(self, *, check_csrf: bool = False) -> bool:
+        if not self._is_authenticated():
+            self._send_json(401, {"ok": False, "error": "Authentication required."})
+            return False
+        if check_csrf and not self._check_csrf_origin():
+            self._send_json(403, {"ok": False, "error": "Cross-origin request blocked."})
+            return False
+        return True
+
+    def _serve_uploaded_file(self, rel_path: str) -> bool:
+        clean = rel_path.lstrip("/")
+        if not clean or ".." in clean or "/" in clean or "\\" in clean:
+            return False
+        for base_dir in (UPLOAD_DIR, LEGACY_UPLOAD_DIR):
+            candidate = (base_dir / clean).resolve()
+            try:
+                candidate.relative_to(base_dir.resolve())
+            except ValueError:
+                continue
+            if candidate.is_file():
+                ext = candidate.suffix.lower()
+                ctype = {
+                    ".webp": "image/webp",
+                    ".jpg": "image/jpeg",
+                    ".jpeg": "image/jpeg",
+                    ".png": "image/png",
+                    ".gif": "image/gif",
+                    ".mp4": "video/mp4",
+                    ".webm": "video/webm",
+                }.get(ext, "application/octet-stream")
+                data = candidate.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return True
+        return False
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
+        norm_path = self._normalized_path(parsed.path)
+
+        # Block hidden dotfiles and raw data files from static serving
+        if "/." in norm_path or norm_path.startswith("/data/"):
+            self._send_json(404, {"error": "Not found"})
+            return
+
+        if norm_path in ("/crm.html", "/cms.html", "/crm", "/cms", "/staff-login"):
+            if not self._is_authenticated():
+                self._send_html(401, STAFF_LOGIN_HTML)
+                return
+            if norm_path in ("/crm", "/staff-login"):
+                self.path = "/crm.html"
+            elif norm_path == "/cms":
+                self.path = "/cms.html"
+            elif norm_path in ("/crm.html", "/cms.html"):
+                self.path = norm_path
+
+        if parsed.path.startswith("/assets/uploads/"):
+            rel = parsed.path[len("/assets/uploads/"):]
+            if self._serve_uploaded_file(rel):
+                return
+            self._send_json(404, {"error": "Upload not found"})
+            return
+
         if parsed.path == "/favicon.ico":
             ico_path = SITE_DIR / "assets" / "brand" / "favicon.ico"
             if ico_path.exists():
@@ -1304,39 +2040,71 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self.wfile.write(svg)
             return
 
-        if parsed.path == "/api/health":
-            self._send_json(200, {"ok": True, "service": "ibhan-crm", "time": utc_now()})
+        if parsed.path in ("/api/health", "/healthz"):
+            try:
+                with db_conn() as conn:
+                    conn.execute("SELECT 1").fetchone()
+                writable = DATA_DIR.exists() and os.access(DATA_DIR, os.W_OK)
+                if not writable:
+                    self._send_json(503, {"ok": False, "service": "ibhan-crm", "db": "ok", "storage": "not_writable", "time": utc_now()})
+                    return
+                self._send_json(200, {"ok": True, "service": "ibhan-crm", "db": "ok", "storage": "ok", "time": utc_now()})
+            except Exception as exc:
+                self._send_json(503, {"ok": False, "service": "ibhan-crm", "error": str(exc), "time": utc_now()})
+            return
+
+        if parsed.path == "/api/auth/session":
+            self._send_json(200, {"authenticated": self._is_authenticated()})
             return
 
         if parsed.path == "/api/crm/leads":
+            if not self._require_staff():
+                return
             self._handle_get_leads(parsed.query)
             return
 
         if parsed.path == "/api/crm/analytics":
+            if not self._require_staff():
+                return
             self._handle_get_analytics()
             return
 
         if parsed.path == "/api/crm/automation":
+            if not self._require_staff():
+                return
             self._handle_get_automation()
             return
 
         m_outbox = re.match(r"^/api/crm/outbox/(\d+)$", parsed.path)
         if m_outbox:
+            if not self._require_staff():
+                return
             self._handle_get_outbox_email(int(m_outbox.group(1)))
             return
 
         if parsed.path == "/api/content":
             if CONTENT_PATH.exists():
                 data = json.loads(CONTENT_PATH.read_text(encoding="utf-8"))
+            elif SEED_CONTENT_PATH.exists():
+                data = json.loads(SEED_CONTENT_PATH.read_text(encoding="utf-8"))
             else:
                 data = {"portfolio": [], "blog": []}
             with db_conn() as conn:
                 rows = conn.execute(
                     "SELECT * FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC, id DESC"
                 ).fetchall()
-                if rows:
-                    data["blog"] = [row_to_post(r) for r in rows]
+                data["blog"] = [row_to_post(r) for r in rows]
             self._send_json(200, data)
+            return
+
+        if parsed.path == "/api/cms/newsletters":
+            if not self._require_staff():
+                return
+            self._handle_get_cms_newsletters()
+            return
+
+        if parsed.path == "/api/newsletter/unsubscribe":
+            self._handle_newsletter_unsubscribe(parsed.query)
             return
 
         if parsed.path == "/api/cms/posts":
@@ -1352,6 +2120,51 @@ class IbhanHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path == "/api/auth/login":
+            ip = self._client_ip()
+            now_ts = time.time()
+            with LOGIN_RATE_LOCK:
+                recent = [t for t in LOGIN_FAILURES.get(ip, []) if now_ts - t < LOGIN_WINDOW_SEC]
+                LOGIN_FAILURES[ip] = recent
+                if len(recent) >= LOGIN_MAX_ATTEMPTS:
+                    retry_after = max(1, int(LOGIN_WINDOW_SEC - (now_ts - recent[0])))
+                    self._send_json(
+                        429,
+                        {"ok": False, "error": "Too many failed sign-in attempts. Please wait and try again."},
+                        extra_headers={"Retry-After": str(retry_after)},
+                    )
+                    return
+
+            try:
+                data = self._read_json_body()
+            except Exception:
+                self._send_json(400, {"ok": False, "error": "Invalid JSON body."})
+                return
+            password = str(data.get("password", ""))
+            if not verify_staff_password(password):
+                with LOGIN_RATE_LOCK:
+                    LOGIN_FAILURES.setdefault(ip, []).append(now_ts)
+                self._send_json(401, {"ok": False, "error": "Invalid staff password."})
+                return
+
+            with LOGIN_RATE_LOCK:
+                LOGIN_FAILURES.pop(ip, None)
+
+            token = create_session_token()
+            is_https = (self.headers.get("X-Forwarded-Proto") or "").lower() == "https"
+            secure_attr = "; Secure" if is_https else ""
+            cookie_val = f"{SESSION_COOKIE_NAME}={token}; Path=/; Max-Age={SESSION_TTL_SECONDS}; HttpOnly; SameSite=Strict{secure_attr}"
+            self._send_json(200, {"ok": True, "authenticated": True}, extra_headers={"Set-Cookie": cookie_val})
+            return
+
+        if parsed.path == "/api/auth/logout":
+            if not self._check_csrf_origin():
+                self._send_json(403, {"ok": False, "error": "Cross-origin request blocked."})
+                return
+            cookie_val = f"{SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
+            self._send_json(200, {"ok": True, "authenticated": False}, extra_headers={"Set-Cookie": cookie_val})
+            return
+
         if parsed.path == "/api/enquiries":
             self._handle_post_enquiry()
             return
@@ -1364,25 +2177,61 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._handle_post_newsletter()
             return
 
+        if parsed.path == "/api/cms/newsletters":
+            if not self._require_staff(check_csrf=True):
+                return
+            self._handle_create_cms_newsletter()
+            return
+
+        if parsed.path == "/api/cms/newsletters/auto-draft":
+            if not self._require_staff(check_csrf=True):
+                return
+            self._handle_auto_draft_newsletter()
+            return
+
+        m_nl_prev = re.match(r"^/api/cms/newsletters/(\d+)/preview$", parsed.path)
+        if m_nl_prev:
+            if not self._require_staff(check_csrf=True):
+                return
+            self._handle_preview_cms_newsletter(int(m_nl_prev.group(1)))
+            return
+
+        m_nl_send = re.match(r"^/api/cms/newsletters/(\d+)/send$", parsed.path)
+        if m_nl_send:
+            if not self._require_staff(check_csrf=True):
+                return
+            self._handle_send_cms_newsletter(int(m_nl_send.group(1)))
+            return
+
         if parsed.path == "/api/cms/posts":
+            if not self._require_staff(check_csrf=True):
+                return
             self._handle_create_cms_post()
             return
 
         if parsed.path == "/api/cms/upload":
+            if not self._require_staff(check_csrf=True):
+                return
             self._handle_cms_upload()
             return
 
         if parsed.path == "/api/crm/automation/run":
+            if not self._require_staff(check_csrf=True):
+                return
             self._handle_run_automation()
             return
 
         m_conv = re.match(r"^/api/crm/leads/(\d+)/convert$", parsed.path)
         if m_conv:
+            if not self._require_staff(check_csrf=True):
+                return
             self._handle_convert_lead(int(m_conv.group(1)))
             return
 
         m_send = re.match(r"^/api/crm/leads/(\d+)/send-email$", parsed.path)
         if m_send:
+            if not self._require_staff(check_csrf=True):
+                return
             self._handle_manual_lead_email(int(m_send.group(1)))
             return
 
@@ -1392,10 +2241,14 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         m = re.match(r"^/api/crm/leads/(\d+)$", parsed.path)
         if m:
+            if not self._require_staff(check_csrf=True):
+                return
             self._handle_patch_lead(int(m.group(1)))
             return
         m_rule = re.match(r"^/api/crm/automation/rules/([^/]+)$", parsed.path)
         if m_rule:
+            if not self._require_staff(check_csrf=True):
+                return
             self._handle_patch_rule(m_rule.group(1))
             return
         self._send_json(404, {"error": "Not found"})
@@ -1403,28 +2256,51 @@ class IbhanHandler(SimpleHTTPRequestHandler):
     def do_PUT(self) -> None:
         parsed = urlparse(self.path)
         if parsed.path == "/api/content":
+            if not self._require_staff(check_csrf=True):
+                return
             self._handle_put_content()
             return
         m_tpl = re.match(r"^/api/crm/automation/templates/(\d+)$", parsed.path)
         if m_tpl:
+            if not self._require_staff(check_csrf=True):
+                return
             self._handle_put_template(int(m_tpl.group(1)))
+            return
+        m_nl = re.match(r"^/api/cms/newsletters/(\d+)$", parsed.path)
+        if m_nl:
+            if not self._require_staff(check_csrf=True):
+                return
+            self._handle_update_cms_newsletter(int(m_nl.group(1)))
             return
         m_post = re.match(r"^/api/cms/posts/(\d+)$", parsed.path)
         if m_post:
+            if not self._require_staff(check_csrf=True):
+                return
             self._handle_update_cms_post(int(m_post.group(1)))
             return
         self._send_json(404, {"error": "Not found"})
 
     def do_DELETE(self) -> None:
         parsed = urlparse(self.path)
+        m_nl = re.match(r"^/api/cms/newsletters/(\d+)$", parsed.path)
+        if m_nl:
+            if not self._require_staff(check_csrf=True):
+                return
+            self._handle_delete_cms_newsletter(int(m_nl.group(1)))
+            return
         m_post = re.match(r"^/api/cms/posts/(\d+)$", parsed.path)
         if m_post:
+            if not self._require_staff(check_csrf=True):
+                return
             self._handle_delete_cms_post(int(m_post.group(1)))
             return
         self._send_json(404, {"error": "Not found"})
 
     def _handle_post_enquiry(self) -> None:
-        if self.headers.get("X-Simulate-Failure") == "1":
+        if (
+            self.headers.get("X-Simulate-Failure") == "1"
+            and os.environ.get("IBHAN_ENV", "").strip().lower() != "production"
+        ):
             self._send_json(503, {"saved": False, "error": "Simulated CRM outage for retry verification."})
             return
 
@@ -1432,6 +2308,10 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             data = self._read_json_body()
         except Exception:
             self._send_json(400, {"saved": False, "error": "Invalid JSON body."})
+            return
+
+        if not isinstance(data, dict):
+            self._send_json(400, {"saved": False, "error": "Request body must be a JSON object."})
             return
 
         name = str(data.get("name", "")).strip()
@@ -1461,25 +2341,56 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         referrer = str(data.get("referrer", "")).strip()
         source_channel = classify_source(utm_source, utm_medium, referrer, cta_source)
 
-        errors: list[str] = []
+        field_errors: dict[str, str] = {}
         if len(name) < 2:
-            errors.append("Please enter your name.")
+            field_errors["name"] = "Please enter your name."
         if not phone and not email:
-            errors.append("Please share a phone number or email address.")
-        elif phone and len(normalize_phone(phone)) < 8 and not email:
-            errors.append("Please enter a valid phone number or email address.")
-        if email and "@" not in email:
-            errors.append("Please enter a valid email address.")
+            field_errors["contact"] = "Please share a phone number or email address."
+        else:
+            if phone and not is_valid_phone(phone):
+                field_errors["phone"] = "Please enter a valid phone number (8 to 15 digits)."
+            if email and not is_valid_email(email):
+                field_errors["email"] = "Please enter a valid email address."
         if len(project_location) < 2:
-            errors.append("Please enter the project location (e.g., Behala, Joka, Amtala).")
+            field_errors["project_location"] = "Please enter the project location (e.g., Behala, Joka, Amtala)."
         if len(brief) < 4:
-            errors.append("Please share a short project brief.")
+            field_errors["brief"] = "Please share a short project brief."
+        if budget_range and not is_valid_budget(budget_range):
+            field_errors["budget_range"] = "Please enter a valid budget range."
+        if target_start_date and not is_valid_date_str(target_start_date, allow_year_month=True):
+            field_errors["target_start_date"] = "Target start date must be YYYY-MM-DD or YYYY-MM."
 
-        if errors:
-            self._send_json(400, {"saved": False, "error": " ".join(errors)})
+        if field_errors:
+            self._send_json(
+                400,
+                {
+                    "saved": False,
+                    "error": " ".join(field_errors.values()),
+                    "field_errors": field_errors,
+                },
+            )
             return
 
         now = utc_now()
+        norm_phone = normalize_phone(phone)
+        norm_email = normalize_email(email)
+        lead_payload = {
+            "name": name,
+            "phone": norm_phone,
+            "email": norm_email,
+            "audience_tag": audience_tag,
+            "project_location": project_location,
+            "brief": brief,
+            "budget_range": budget_range,
+            "target_start_date": target_start_date,
+            "source_channel": source_channel,
+            "landing_page": landing_page,
+            "utm_campaign": utm_campaign,
+            "cta_source": cta_source,
+        }
+
+        welcome_email_id: int | None = None
+        should_auto_advance = False
         with db_conn() as conn:
             existing = conn.execute(
                 "SELECT id, contact_id, stage FROM enquiries WHERE submission_id = ?",
@@ -1514,8 +2425,9 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     budget_range, target_start_date, stage, next_followup_date, notes,
                     landing_page, cta_source, utm_source, utm_medium, utm_campaign,
                     referrer, source_channel, lead_score, priority, assigned_step,
-                    deal_value, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'New', ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Welcome & Discovery', ?, ?, ?)
+                    deal_value, submitted_name, submitted_phone, submitted_email,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'New', ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Welcome & Discovery', ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     submission_id,
@@ -1536,6 +2448,9 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     lead_score,
                     priority,
                     est_deal_value,
+                    name,
+                    norm_phone,
+                    norm_email,
                     now,
                     now,
                 ),
@@ -1565,28 +2480,11 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 ),
             )
 
-            notif_id = dispatch_owner_notification(
-                conn,
-                lead_id,
-                {
-                    "name": name,
-                    "phone": normalize_phone(phone),
-                    "email": normalize_email(email),
-                    "audience_tag": audience_tag,
-                    "project_location": project_location,
-                    "brief": brief,
-                    "budget_range": budget_range,
-                    "target_start_date": target_start_date,
-                    "source_channel": source_channel,
-                    "landing_page": landing_page,
-                    "utm_campaign": utm_campaign,
-                    "cta_source": cta_source,
-                },
+            notif_id, owner_email, notif_subj, notif_body, notif_ts = queue_owner_notification(
+                conn, lead_id, lead_payload
             )
 
-            norm_email = normalize_email(email)
             final_stage = "New"
-            welcome_email_id = None
             if norm_email and is_rule_enabled(conn, "instant_client_welcome"):
                 ctx = {
                     "name": name,
@@ -1595,7 +2493,7 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     "stage": "New",
                     "priority": priority,
                     "next_followup_date": sla_date or now[:10],
-                    "phone": normalize_phone(phone) or "+91 96119 87667",
+                    "phone": norm_phone or "+91 96119 87667",
                     "email": norm_email,
                 }
                 welcome_email_id = enqueue_template_email(
@@ -1606,10 +2504,9 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     "lead_instant_welcome",
                     ctx,
                     send_immediately=True,
+                    defer_dispatch=True,
                 )
-                if welcome_email_id and is_rule_enabled(conn, "auto_advance_on_welcome"):
-                    apply_stage_transition(conn, lead_id, "Contacted", actor="automation")
-                    final_stage = "Contacted"
+                should_auto_advance = bool(welcome_email_id and is_rule_enabled(conn, "auto_advance_on_welcome"))
 
             if is_rule_enabled(conn, "auto_qualify_and_sla"):
                 conn.execute(
@@ -1621,6 +2518,15 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     "UPDATE automation_rules SET last_run_at = ?, runs_count = runs_count + 1 WHERE rule_key = 'instant_client_welcome'",
                     (now,),
                 )
+
+        # Post-commit external notifications and email dispatch
+        deliver_owner_notification(notif_id, lead_id, owner_email, notif_subj, notif_body, notif_ts, lead_payload)
+        if welcome_email_id:
+            dispatch_results = dispatch_email_ids([welcome_email_id])
+            if should_auto_advance and dispatch_results and dispatch_results[0].get("status") == "sent":
+                with db_conn() as conn:
+                    apply_stage_transition(conn, lead_id, "Contacted", actor="automation")
+                    final_stage = "Contacted"
 
         self._send_json(
             201,
@@ -1656,11 +2562,14 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         cta_source = str(data.get("cta_source", "")).strip()
         utm_source = str(data.get("utm_source", "")).strip()
         utm_medium = str(data.get("utm_medium", "")).strip()
+        utm_campaign = str(data.get("utm_campaign", "")).strip()
         referrer = str(data.get("referrer", "")).strip()
         source_channel = str(data.get("source_channel", "")).strip() or classify_source(
             utm_source, utm_medium, referrer, cta_source
         )
-        meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+        meta = dict(data.get("meta")) if isinstance(data.get("meta"), dict) else {}
+        if utm_campaign and "utm_campaign" not in meta:
+            meta["utm_campaign"] = utm_campaign
 
         with db_conn() as conn:
             conn.execute(
@@ -1672,6 +2581,25 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             )
         self._send_json(201, {"ok": True})
 
+    @staticmethod
+    def _parse_optional_deal_value(data: dict[str, Any]) -> tuple[bool, int | None]:
+        if "deal_value" not in data or data["deal_value"] is None:
+            return True, None
+        raw = data["deal_value"]
+        if isinstance(raw, bool):
+            return False, None
+        if isinstance(raw, (int, float)):
+            if isinstance(raw, float) and not raw.is_integer():
+                return False, None
+            val = int(raw)
+            return (val >= 0), (val if val >= 0 else None)
+        s = str(raw).strip()
+        if s == "":
+            return True, None
+        if not re.fullmatch(r"\d+", s):
+            return False, None
+        return True, int(s)
+
     def _handle_post_newsletter(self) -> None:
         try:
             data = self._read_json_body()
@@ -1681,24 +2609,35 @@ class IbhanHandler(SimpleHTTPRequestHandler):
 
         email = normalize_email(str(data.get("email", "")))
         source_page = str(data.get("source_page", "/")).strip() or "/"
-        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+        utm_source = str(data.get("utm_source", "")).strip()
+        utm_medium = str(data.get("utm_medium", "")).strip()
+        utm_campaign = str(data.get("utm_campaign", "")).strip()
+        referrer = str(data.get("referrer", "")).strip()
+        source_channel = classify_source(utm_source, utm_medium, referrer, "newsletter_form")
+        if not is_valid_email(email):
             self._send_json(400, {"subscribed": False, "error": "Please enter a valid email address."})
             return
 
         now = utc_now()
+        welcome_qid: int | None = None
         with db_conn() as conn:
             existing = conn.execute(
-                "SELECT id FROM newsletter_subscribers WHERE email = ?",
+                "SELECT id, COALESCE(status, 'active') AS status FROM newsletter_subscribers WHERE email = ?",
                 (email,),
             ).fetchone()
-            already = existing is not None
-            if not already:
+            already = existing is not None and existing["status"] == "active"
+            if existing is not None and existing["status"] != "active":
                 conn.execute(
-                    "INSERT INTO newsletter_subscribers (email, source_page, created_at) VALUES (?, ?, ?)",
-                    (email, source_page, now),
+                    "UPDATE newsletter_subscribers SET status = 'active', unsubscribe_token = ? WHERE id = ?",
+                    (secrets.token_urlsafe(12), existing["id"]),
+                )
+            elif existing is None:
+                conn.execute(
+                    "INSERT INTO newsletter_subscribers (email, source_page, status, unsubscribe_token, created_at) VALUES (?, ?, 'active', ?, ?)",
+                    (email, source_page, secrets.token_urlsafe(12), now),
                 )
                 if is_rule_enabled(conn, "instant_client_welcome"):
-                    enqueue_template_email(
+                    welcome_qid = enqueue_template_email(
                         conn,
                         0,
                         email,
@@ -1706,14 +2645,21 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                         "newsletter_welcome",
                         {"name": "Friend", "email": email, "location": "South Kolkata corridor"},
                         send_immediately=True,
+                        defer_dispatch=True,
                     )
+            meta = {"email": email, "already": already}
+            if utm_campaign:
+                meta["utm_campaign"] = utm_campaign
             conn.execute(
                 """
                 INSERT INTO funnel_events (event_type, audience_tag, source_channel, landing_page, cta_source, meta_json, created_at)
-                VALUES ('newsletter_subscribe', 'Homeowner', 'Direct', ?, 'newsletter_form', ?, ?)
+                VALUES ('newsletter_subscribe', 'Homeowner', ?, ?, 'newsletter_form', ?, ?)
                 """,
-                (source_page, json.dumps({"email": email, "already": already}), now),
+                (source_channel, source_page, json.dumps(meta), now),
             )
+
+        if welcome_qid:
+            dispatch_email_ids([welcome_qid])
 
         self._send_json(200 if already else 201, {"subscribed": True, "already_subscribed": already, "email": email})
 
@@ -1726,9 +2672,10 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         sql = """
             SELECT
                 e.*,
-                c.name AS contact_name,
-                c.phone AS contact_phone,
-                c.email AS contact_email
+                COALESCE(NULLIF(e.submitted_name, ''), c.name) AS contact_name,
+                COALESCE(NULLIF(e.submitted_phone, ''), c.phone) AS contact_phone,
+                COALESCE(NULLIF(e.submitted_email, ''), c.email) AS contact_email,
+                c.name AS profile_name
             FROM enquiries e
             JOIN contacts c ON c.id = e.contact_id
             WHERE 1=1
@@ -1741,7 +2688,12 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             sql += " AND e.audience_tag = ?"
             params.append(audience)
         if search:
-            sql += " AND (LOWER(c.name) LIKE ? OR LOWER(e.project_location) LIKE ? OR LOWER(e.brief) LIKE ? OR LOWER(c.email) LIKE ? OR c.phone LIKE ?)"
+            sql += (
+                " AND (LOWER(COALESCE(NULLIF(e.submitted_name, ''), c.name)) LIKE ?"
+                " OR LOWER(e.project_location) LIKE ? OR LOWER(e.brief) LIKE ?"
+                " OR LOWER(COALESCE(NULLIF(e.submitted_email, ''), c.email)) LIKE ?"
+                " OR COALESCE(NULLIF(e.submitted_phone, ''), c.phone) LIKE ?)"
+            )
             like = f"%{search}%"
             params.extend([like, like, like, like, like])
         sql += " ORDER BY e.id DESC"
@@ -1764,6 +2716,21 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": "Invalid JSON"})
             return
 
+        ok_deal, deal_value = self._parse_optional_deal_value(data)
+        if not ok_deal:
+            self._send_json(400, {"ok": False, "error": "deal_value must be a non-negative integer."})
+            return
+
+        next_followup_date = str(data["next_followup_date"]).strip() if "next_followup_date" in data else None
+        if next_followup_date and not is_valid_date_str(next_followup_date, allow_year_month=False):
+            self._send_json(400, {"ok": False, "error": "next_followup_date must be YYYY-MM-DD."})
+            return
+
+        expected_stage = str(data["expected_stage"]).strip() if "expected_stage" in data and data["expected_stage"] is not None else None
+        notes = str(data["notes"]) if "notes" in data else None
+        auto_paused = int(bool(data["auto_followup_paused"])) if "auto_followup_paused" in data else None
+
+        immediate_ids: list[int] = []
         with db_conn() as conn:
             row = conn.execute("SELECT * FROM enquiries WHERE id = ?", (lead_id,)).fetchone()
             if row is None:
@@ -1775,21 +2742,26 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 self._send_json(400, {"ok": False, "error": f"Invalid stage: {new_stage}"})
                 return
 
-            next_followup_date = str(data["next_followup_date"]) if "next_followup_date" in data else None
-            notes = str(data["notes"]) if "notes" in data else None
-            deal_value = int(data["deal_value"]) if "deal_value" in data and str(data["deal_value"]).isdigit() else None
-            auto_paused = int(bool(data["auto_followup_paused"])) if "auto_followup_paused" in data else None
+            try:
+                updated = apply_stage_transition(
+                    conn,
+                    lead_id,
+                    new_stage,
+                    expected_stage=expected_stage,
+                    notes=notes,
+                    next_followup_date=next_followup_date,
+                    deal_value=deal_value,
+                    auto_followup_paused=auto_paused,
+                    actor="owner",
+                    defer_dispatch=True,
+                )
+            except ValueError as exc:
+                self._send_json(409, {"ok": False, "error": str(exc)})
+                return
+            immediate_ids = updated.pop("_immediate_email_ids", [])
 
-            updated = apply_stage_transition(
-                conn,
-                lead_id,
-                new_stage,
-                notes=notes,
-                next_followup_date=next_followup_date,
-                deal_value=deal_value,
-                auto_followup_paused=auto_paused,
-                actor="owner",
-            )
+        if immediate_ids:
+            dispatch_email_ids(immediate_ids)
 
         self._send_json(200, {"ok": True, "lead_id": lead_id, "stage": updated["stage"], "lead": updated})
 
@@ -1799,6 +2771,15 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         except Exception:
             data = {}
 
+        ok_deal, deal_val = self._parse_optional_deal_value(data)
+        if not ok_deal:
+            self._send_json(400, {"ok": False, "error": "deal_value must be a non-negative integer."})
+            return
+
+        expected_stage = str(data["expected_stage"]).strip() if "expected_stage" in data and data["expected_stage"] is not None else None
+        notes_val = str(data["notes"]) if "notes" in data else None
+
+        immediate_ids: list[int] = []
         with db_conn() as conn:
             row = conn.execute("SELECT * FROM enquiries WHERE id = ?", (lead_id,)).fetchone()
             if row is None:
@@ -1806,21 +2787,36 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 return
 
             current_stage = row["stage"]
+            if expected_stage is not None and current_stage != expected_stage:
+                self._send_json(
+                    409,
+                    {"ok": False, "error": f"Stage conflict: expected '{expected_stage}', current stage is '{current_stage}'."},
+                )
+                return
+
             target_stage = str(data.get("target_stage", "")).strip() or STAGE_TRANSITION_NEXT.get(current_stage, "")
             if not target_stage or target_stage not in VALID_STAGES:
                 self._send_json(400, {"ok": False, "error": f"Lead is already in final stage ({current_stage})."})
                 return
 
-            deal_val = int(data["deal_value"]) if "deal_value" in data and str(data["deal_value"]).isdigit() else None
-            notes_val = str(data["notes"]) if "notes" in data else None
-            updated = apply_stage_transition(
-                conn,
-                lead_id,
-                target_stage,
-                notes=notes_val,
-                deal_value=deal_val,
-                actor="owner_convert",
-            )
+            try:
+                updated = apply_stage_transition(
+                    conn,
+                    lead_id,
+                    target_stage,
+                    expected_stage=expected_stage,
+                    notes=notes_val,
+                    deal_value=deal_val,
+                    actor="owner_convert",
+                    defer_dispatch=True,
+                )
+            except ValueError as exc:
+                self._send_json(409, {"ok": False, "error": str(exc)})
+                return
+            immediate_ids = updated.pop("_immediate_email_ids", [])
+
+        if immediate_ids:
+            dispatch_email_ids(immediate_ids)
 
         self._send_json(
             200,
@@ -1839,14 +2835,18 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         except Exception:
             data = {}
 
+        qid: int | None = None
+        template_key = ""
         with db_conn() as conn:
             lead = conn.execute("SELECT * FROM enquiries WHERE id = ?", (lead_id,)).fetchone()
             if lead is None:
                 self._send_json(404, {"ok": False, "error": "Lead not found"})
                 return
             contact = conn.execute("SELECT * FROM contacts WHERE id = ?", (lead["contact_id"],)).fetchone()
-            if contact is None or not contact["email"]:
-                self._send_json(400, {"ok": False, "error": "Lead has no email address for follow-up."})
+            recip_email = normalize_email((lead["submitted_email"] if "submitted_email" in lead.keys() else "") or (contact["email"] if contact else ""))
+            recip_name = (lead["submitted_name"] if "submitted_name" in lead.keys() else "") or (contact["name"] if contact else "Homeowner")
+            if not is_valid_email(recip_email):
+                self._send_json(400, {"ok": False, "error": "Lead has no valid email address for follow-up."})
                 return
 
             template_key = str(data.get("template_key", "")).strip()
@@ -1861,14 +2861,17 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             qid = enqueue_template_email(
                 conn,
                 lead_id,
-                contact["email"],
-                contact["name"],
+                recip_email,
+                recip_name,
                 template_key,
                 ctx,
                 force_delay_hours=0,
                 send_immediately=True,
+                defer_dispatch=True,
             )
-        self._send_json(200, {"ok": True, "email_id": qid, "template_key": template_key})
+        dispatch_res = dispatch_email_ids([qid]) if qid else []
+        status_info = dispatch_res[0] if dispatch_res else {"status": "scheduled"}
+        self._send_json(200, {"ok": True, "email_id": qid, "template_key": template_key, **status_info})
 
     def _handle_get_automation(self) -> None:
         with db_conn() as conn:
@@ -1880,7 +2883,7 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     """
                     SELECT q.id, q.enquiry_id, q.recipient_email, q.recipient_name,
                            q.template_key, q.subject, q.scheduled_for, q.sent_at,
-                           q.status, q.delivery_channel, q.created_at
+                           q.status, q.delivery_channel, q.error_msg, q.created_at
                     FROM email_queue q
                     ORDER BY q.id DESC LIMIT 60
                     """
@@ -1890,7 +2893,8 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 dict(r)
                 for r in conn.execute(
                     """
-                    SELECT a.*, e.project_location, c.name AS contact_name
+                    SELECT a.*, e.project_location,
+                           COALESCE(NULLIF(e.submitted_name, ''), c.name) AS contact_name
                     FROM lead_activities a
                     LEFT JOIN enquiries e ON e.id = a.enquiry_id
                     LEFT JOIN contacts c ON c.id = e.contact_id
@@ -1902,16 +2906,25 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 """
                 SELECT
                     COUNT(*) AS total_leads,
-                    SUM(CASE WHEN stage IN ('Consultation', 'Proposal', 'Won') THEN 1 ELSE 0 END) AS converted_leads,
-                    SUM(CASE WHEN stage = 'Won' THEN 1 ELSE 0 END) AS won_leads,
-                    ROUND(COALESCE(AVG(lead_score), 0), 0) AS avg_score
-                FROM enquiries
+                    SUM(CASE WHEN (
+                        e.stage IN ('Consultation', 'Proposal', 'Won')
+                        OR EXISTS (
+                            SELECT 1 FROM funnel_events fe
+                            WHERE fe.event_type IN ('consultation_booked', 'proposal_sent', 'lead_won')
+                              AND json_extract(fe.meta_json, '$.lead_id') = e.id
+                        )
+                    ) THEN 1 ELSE 0 END) AS converted_leads,
+                    SUM(CASE WHEN e.stage = 'Won' THEN 1 ELSE 0 END) AS won_leads,
+                    ROUND(COALESCE(AVG(e.lead_score), 0), 0) AS avg_score
+                FROM enquiries e
                 """
             ).fetchone()
             q_counts = conn.execute(
                 """
                 SELECT
                     SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_count,
+                    SUM(CASE WHEN status = 'spooled' THEN 1 ELSE 0 END) AS spooled_count,
+                    SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_count,
                     SUM(CASE WHEN status = 'scheduled' THEN 1 ELSE 0 END) AS scheduled_count
                 FROM email_queue
                 """
@@ -1934,6 +2947,8 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     "conversion_rate": conv_rate,
                     "avg_lead_score": int(stats_row["avg_score"] or 0) if stats_row else 0,
                     "emails_sent": int(q_counts["sent_count"] or 0) if q_counts else 0,
+                    "emails_spooled": int(q_counts["spooled_count"] or 0) if q_counts else 0,
+                    "emails_failed": int(q_counts["failed_count"] or 0) if q_counts else 0,
                     "emails_scheduled": int(q_counts["scheduled_count"] or 0) if q_counts else 0,
                 },
             },
@@ -1958,8 +2973,9 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         except Exception:
             data = {}
         force_due = bool(data.get("force_due", False))
+        retry_failed = bool(data.get("retry_failed", False))
         email_id = int(data["email_id"]) if "email_id" in data and str(data["email_id"]).isdigit() else None
-        result = run_automation_cycle(force_due=force_due, email_id=email_id)
+        result = run_automation_cycle(force_due=force_due, email_id=email_id, retry_failed=retry_failed)
         self._send_json(200, {"ok": True, **result})
 
     def _handle_patch_rule(self, rule_key: str) -> None:
@@ -2017,13 +3033,27 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             lead_source_rows = conn.execute(
                 """
                 SELECT
-                    source_channel,
+                    e.source_channel,
                     COUNT(*) AS enquiries,
-                    SUM(CASE WHEN stage IN ('Consultation', 'Proposal', 'Won') THEN 1 ELSE 0 END) AS consultations,
-                    SUM(CASE WHEN stage IN ('Proposal', 'Won') THEN 1 ELSE 0 END) AS proposals,
-                    SUM(CASE WHEN stage = 'Won' THEN 1 ELSE 0 END) AS won
-                FROM enquiries
-                GROUP BY source_channel
+                    SUM(CASE WHEN (
+                        e.stage IN ('Consultation', 'Proposal', 'Won')
+                        OR EXISTS (
+                            SELECT 1 FROM funnel_events fe
+                            WHERE fe.event_type = 'consultation_booked'
+                              AND json_extract(fe.meta_json, '$.lead_id') = e.id
+                        )
+                    ) THEN 1 ELSE 0 END) AS consultations,
+                    SUM(CASE WHEN (
+                        e.stage IN ('Proposal', 'Won')
+                        OR EXISTS (
+                            SELECT 1 FROM funnel_events fe
+                            WHERE fe.event_type = 'proposal_sent'
+                              AND json_extract(fe.meta_json, '$.lead_id') = e.id
+                        )
+                    ) THEN 1 ELSE 0 END) AS proposals,
+                    SUM(CASE WHEN e.stage = 'Won' THEN 1 ELSE 0 END) AS won
+                FROM enquiries e
+                GROUP BY e.source_channel
                 """
             ).fetchall()
 
@@ -2036,6 +3066,7 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             "whatsapp_clicks": 0,
             "consultations_booked": 0,
             "proposals_sent": 0,
+            "won_leads": 0,
             "form_submit_errors": 0,
             "newsletter_subscribers": sub_count,
         }
@@ -2066,10 +3097,6 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 bucket["whatsapp_clicks"] += cnt
             elif ev == "form_submit_error":
                 totals["form_submit_errors"] += cnt
-            elif ev == "consultation_booked":
-                totals["consultations_booked"] += cnt
-            elif ev == "proposal_sent":
-                totals["proposals_sent"] += cnt
 
         for r in lead_source_rows:
             src = r["source_channel"] or "Direct"
@@ -2079,6 +3106,9 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             prop = int(r["proposals"] or 0)
             won = int(r["won"] or 0)
             totals["enquiries_saved"] += enq
+            totals["consultations_booked"] += cons
+            totals["proposals_sent"] += prop
+            totals["won_leads"] += won
             bucket["enquiries_saved"] = enq
             bucket["consultations"] = cons
             bucket["proposals"] = prop
@@ -2104,17 +3134,32 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": "Invalid JSON"})
             return
 
-        if not isinstance(data.get("portfolio"), list) or not isinstance(data.get("blog"), list):
-            self._send_json(400, {"ok": False, "error": "portfolio and blog must be arrays"})
+        if not isinstance(data, dict) or not isinstance(data.get("portfolio"), list):
+            self._send_json(400, {"ok": False, "error": "portfolio must be an array"})
             return
 
+        existing = {}
+        if CONTENT_PATH.exists():
+            try:
+                existing = json.loads(CONTENT_PATH.read_text(encoding="utf-8"))
+            except Exception:
+                existing = {}
+        out = {
+            "portfolio": data["portfolio"],
+            "blog": existing.get("blog", []),
+        }
         CONTENT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        CONTENT_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        CONTENT_PATH.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
         self._send_json(200, {"ok": True})
 
     def _handle_get_cms_posts(self, query_str: str) -> None:
         qs = parse_qs(query_str)
-        status = (qs.get("status") or ["all"])[0].strip().lower()
+        requested_status = (qs.get("status") or ["published"])[0].strip().lower()
+        is_staff = self._is_authenticated()
+        if requested_status in ("draft", "all") and not is_staff:
+            self._send_json(401, {"ok": False, "error": "Authentication required to view draft posts."})
+            return
+        status = requested_status if is_staff else "published"
         category = (qs.get("category") or [""])[0].strip()
         search = (qs.get("q") or [""])[0].strip().lower()
 
@@ -2137,12 +3182,13 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         self._send_json(200, {"posts": posts})
 
     def _handle_get_cms_post(self, key: str) -> None:
+        is_staff = self._is_authenticated()
         with db_conn() as conn:
             if key.isdigit():
                 row = conn.execute("SELECT * FROM blog_posts WHERE id = ?", (int(key),)).fetchone()
             else:
                 row = conn.execute("SELECT * FROM blog_posts WHERE slug = ?", (key,)).fetchone()
-        if row is None:
+        if row is None or (row["status"] != "published" and not is_staff):
             self._send_json(404, {"error": "Post not found"})
             return
         self._send_json(200, {"post": row_to_post(row)})
@@ -2316,6 +3362,15 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": "Media file must be between 1 byte and 25 MB"})
             return
 
+        if not is_valid_media_magic(ext, blob):
+            self._send_json(400, {"ok": False, "error": f"File contents do not match declared {ext} media format."})
+            return
+
+        for col, col_def in (
+            ("status", "TEXT NOT NULL DEFAULT 'active'"),
+            ("unsubscribe_token", "TEXT DEFAULT ''"),
+        ):
+            _ensure_column(conn, "newsletter_subscribers", col, col_def)
         UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
         safe_stem = slugify(Path(filename).stem)[:32]
         out_name = f"{safe_stem}-{uuid.uuid4().hex[:8]}{ext}"
@@ -2332,6 +3387,285 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             },
         )
 
+    def _handle_newsletter_unsubscribe(self, query_str: str) -> None:
+        token = (parse_qs(query_str).get("token") or [""])[0].strip()
+        if not token:
+            self._send_html(400, "<html><body><p>Invalid unsubscribe link.</p></body></html>")
+            return
+        with db_conn() as conn:
+            cur = conn.execute(
+                "UPDATE newsletter_subscribers SET status = 'unsubscribed' WHERE unsubscribe_token = ?",
+                (token,),
+            )
+        if cur.rowcount == 0:
+            self._send_html(404, "<html><body><p>Subscription not found.</p></body></html>")
+            return
+        self._send_html(
+            200,
+            "<!doctype html><html><body style='font-family:sans-serif;padding:40px;background:#F5F1E8;color:#23252B;'>"
+            "<h2>You have been unsubscribed</h2>"
+            "<p>You will no longer receive monthly planning notes from Ibhan Interiors.</p>"
+            "<p><a href='/'>Return to Ibhan Interiors</a></p></body></html>",
+        )
+
+    def _handle_get_cms_newsletters(self) -> None:
+        with db_conn() as conn:
+            campaigns = [
+                row_to_campaign(r)
+                for r in conn.execute(
+                    "SELECT * FROM newsletter_campaigns ORDER BY issue_month DESC, id DESC"
+                ).fetchall()
+            ]
+            subscribers = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT id, email, source_page, COALESCE(status, 'active') AS status, created_at FROM newsletter_subscribers ORDER BY id DESC LIMIT 200"
+                ).fetchall()
+            ]
+            rule_row = conn.execute(
+                "SELECT * FROM automation_rules WHERE rule_key = 'monthly_newsletter_digest'"
+            ).fetchone()
+        active_subs = sum(1 for s in subscribers if s["status"] == "active")
+        self._send_json(
+            200,
+            {
+                "campaigns": campaigns,
+                "subscribers": subscribers,
+                "automation_rule": dict(rule_row) if rule_row else None,
+                "stats": {
+                    "active_subscribers": active_subs,
+                    "total_subscribers": len(subscribers),
+                    "total_campaigns": len(campaigns),
+                    "sent_campaigns": sum(1 for c in campaigns if c["status"] in ("sent", "spooled")),
+                    "scheduled_campaigns": sum(1 for c in campaigns if c["status"] == "scheduled"),
+                },
+            },
+        )
+
+    def _validate_campaign_fields(self, data: dict[str, Any], existing: sqlite3.Row | None = None) -> tuple[dict[str, Any] | None, str | None]:
+        now = utc_now()
+        issue_month = str(data.get("issue_month", existing["issue_month"] if existing else now[:7])).strip()
+        if not re.fullmatch(r"\d{4}-\d{2}", issue_month):
+            return None, "issue_month must be in YYYY-MM format."
+        title = str(data.get("title", existing["title"] if existing else "")).strip()
+        subject = str(data.get("subject", existing["subject"] if existing else "")).strip()
+        if len(title) < 3 or len(subject) < 3:
+            return None, "Campaign title and email subject must each be at least 3 characters."
+        status = str(data.get("status", existing["status"] if existing else "draft")).strip().lower()
+        if status not in ("draft", "scheduled"):
+            status = existing["status"] if existing else "draft"
+        scheduled_for = str(data.get("scheduled_for", existing["scheduled_for"] if existing else "")).strip()
+        if status == "scheduled" and not scheduled_for:
+            scheduled_for = now
+        raw_ids = data.get("featured_post_ids")
+        if isinstance(raw_ids, list):
+            post_ids = [int(x) for x in raw_ids if str(x).isdigit()]
+        elif existing is not None:
+            post_ids = json.loads(existing["featured_post_ids_json"] or "[]")
+        else:
+            post_ids = []
+        return {
+            "issue_month": issue_month,
+            "title": title,
+            "subject": subject,
+            "preheader": str(data.get("preheader", existing["preheader"] if existing else "")).strip(),
+            "intro_text": str(data.get("intro_text", existing["intro_text"] if existing else "")).strip(),
+            "featured_post_ids_json": json.dumps(post_ids),
+            "cta_label": str(data.get("cta_label", existing["cta_label"] if existing else "Explore Services & Book Consultation")).strip() or "Explore Services & Book Consultation",
+            "cta_url": str(data.get("cta_url", existing["cta_url"] if existing else "https://ibhaninteriors.com/services.html")).strip() or "https://ibhaninteriors.com/services.html",
+            "status": status,
+            "scheduled_for": scheduled_for,
+        }, None
+
+    def _handle_create_cms_newsletter(self) -> None:
+        try:
+            data = self._read_json_body()
+        except Exception:
+            self._send_json(400, {"ok": False, "error": "Invalid JSON"})
+            return
+        fields, err = self._validate_campaign_fields(data)
+        if err or fields is None:
+            self._send_json(400, {"ok": False, "error": err or "Invalid campaign payload"})
+            return
+        now = utc_now()
+        with db_conn() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO newsletter_campaigns (
+                    issue_month, title, subject, preheader, intro_text,
+                    featured_post_ids_json, cta_label, cta_url, status,
+                    scheduled_for, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    fields["issue_month"],
+                    fields["title"],
+                    fields["subject"],
+                    fields["preheader"],
+                    fields["intro_text"],
+                    fields["featured_post_ids_json"],
+                    fields["cta_label"],
+                    fields["cta_url"],
+                    fields["status"],
+                    fields["scheduled_for"],
+                    now,
+                    now,
+                ),
+            )
+            cid = int(cur.lastrowid)
+            row = conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (cid,)).fetchone()
+        self._send_json(201, {"ok": True, "campaign": row_to_campaign(row)})
+
+    def _handle_auto_draft_newsletter(self) -> None:
+        try:
+            data = self._read_json_body()
+        except Exception:
+            data = {}
+        now = utc_now()
+        issue_month = str(data.get("issue_month", now[:7])).strip() or now[:7]
+        if not re.fullmatch(r"\d{4}-\d{2}", issue_month):
+            self._send_json(400, {"ok": False, "error": "issue_month must be YYYY-MM."})
+            return
+
+        with db_conn() as conn:
+            posts = conn.execute(
+                "SELECT id, title FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC, id DESC LIMIT 3"
+            ).fetchall()
+            post_ids = [int(p["id"]) for p in posts]
+            month_label = datetime.strptime(issue_month + "-01", "%Y-%m-%d").strftime("%B %Y")
+            title = f"{month_label} Home Planning Digest"
+            subject = f"Ibhan Interiors · {month_label}: Practical Home Design & BOQ Notes"
+            intro = (
+                f"Hello,\n\n"
+                f"Here are our curated residential interior planning notes for {month_label} — covering realistic 2-BHK/3-BHK budgets, "
+                f"moisture-safe materials, and phased handover checklists.\n\n"
+                f"Browse the guides below or reply to schedule a floor-plan walkthrough."
+            )
+            cur = conn.execute(
+                """
+                INSERT INTO newsletter_campaigns (
+                    issue_month, title, subject, preheader, intro_text,
+                    featured_post_ids_json, cta_label, cta_url, status,
+                    scheduled_for, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 'Book Floor-Plan Review', 'https://ibhaninteriors.com/#contact', 'draft', '', ?, ?)
+                """,
+                (
+                    issue_month,
+                    title,
+                    subject,
+                    f"{len(post_ids)} practical guides for homeowners in {month_label}",
+                    intro,
+                    json.dumps(post_ids),
+                    now,
+                    now,
+                ),
+            )
+            cid = int(cur.lastrowid)
+            row = conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (cid,)).fetchone()
+        self._send_json(201, {"ok": True, "campaign": row_to_campaign(row)})
+
+    def _handle_update_cms_newsletter(self, campaign_id: int) -> None:
+        try:
+            data = self._read_json_body()
+        except Exception:
+            self._send_json(400, {"ok": False, "error": "Invalid JSON"})
+            return
+        with db_conn() as conn:
+            row = conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (campaign_id,)).fetchone()
+            if row is None:
+                self._send_json(404, {"ok": False, "error": "Campaign not found"})
+                return
+            fields, err = self._validate_campaign_fields(data, existing=row)
+            if err or fields is None:
+                self._send_json(400, {"ok": False, "error": err or "Invalid payload"})
+                return
+            now = utc_now()
+            conn.execute(
+                """
+                UPDATE newsletter_campaigns
+                SET issue_month = ?, title = ?, subject = ?, preheader = ?, intro_text = ?,
+                    featured_post_ids_json = ?, cta_label = ?, cta_url = ?, status = ?,
+                    scheduled_for = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    fields["issue_month"],
+                    fields["title"],
+                    fields["subject"],
+                    fields["preheader"],
+                    fields["intro_text"],
+                    fields["featured_post_ids_json"],
+                    fields["cta_label"],
+                    fields["cta_url"],
+                    fields["status"],
+                    fields["scheduled_for"],
+                    now,
+                    campaign_id,
+                ),
+            )
+            updated = conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (campaign_id,)).fetchone()
+        self._send_json(200, {"ok": True, "campaign": row_to_campaign(updated)})
+
+    def _handle_delete_cms_newsletter(self, campaign_id: int) -> None:
+        with db_conn() as conn:
+            cur = conn.execute("DELETE FROM newsletter_campaigns WHERE id = ?", (campaign_id,))
+        if cur.rowcount == 0:
+            self._send_json(404, {"ok": False, "error": "Campaign not found"})
+            return
+        self._send_json(200, {"ok": True, "deleted_id": campaign_id})
+
+    def _handle_preview_cms_newsletter(self, campaign_id: int) -> None:
+        with db_conn() as conn:
+            row = conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (campaign_id,)).fetchone()
+            if row is None:
+                self._send_json(404, {"ok": False, "error": "Campaign not found"})
+                return
+            camp = row_to_campaign(row)
+            post_ids = [int(pid) for pid in camp["featured_post_ids"] if str(pid).isdigit()]
+            featured: list[dict[str, Any]] = []
+            if post_ids:
+                placeholders = ",".join("?" for _ in post_ids)
+                featured = [
+                    row_to_post(r)
+                    for r in conn.execute(
+                        f"SELECT * FROM blog_posts WHERE id IN ({placeholders}) ORDER BY published_at DESC, id DESC",
+                        post_ids,
+                    ).fetchall()
+                ]
+        subj, text_body, html_body = render_newsletter_campaign(camp, featured, "/api/newsletter/unsubscribe?token=preview")
+        self._send_json(200, {"ok": True, "subject": subj, "text": text_body, "html": html_body})
+
+    def _handle_send_cms_newsletter(self, campaign_id: int) -> None:
+        try:
+            data = self._read_json_body()
+        except Exception:
+            data = {}
+        mode = str(data.get("mode", "now")).strip().lower()
+        scheduled_for = str(data.get("scheduled_for", "")).strip() or utc_now()
+
+        with db_conn() as conn:
+            row = conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (campaign_id,)).fetchone()
+            if row is None:
+                self._send_json(404, {"ok": False, "error": "Campaign not found"})
+                return
+            if mode == "schedule":
+                conn.execute(
+                    "UPDATE newsletter_campaigns SET status = 'scheduled', scheduled_for = ?, updated_at = ? WHERE id = ?",
+                    (scheduled_for, utc_now(), campaign_id),
+                )
+                updated = row_to_campaign(conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (campaign_id,)).fetchone())
+                self._send_json(200, {"ok": True, "mode": "scheduled", "campaign": updated})
+                return
+
+            qids = queue_newsletter_campaign(conn, campaign_id, scheduled_for=utc_now())
+
+        if qids:
+            dispatch_email_ids(qids)
+
+        with db_conn() as conn:
+            updated = sync_newsletter_campaign_stats(conn, campaign_id)
+        self._send_json(200, {"ok": True, "mode": "now", "queued": len(qids), "campaign": updated})
+
 
 class FastThreadingServer(ThreadingHTTPServer):
     request_queue_size = 64
@@ -2343,9 +3677,10 @@ def main() -> None:
     init_db()
     worker = threading.Thread(target=automation_worker_loop, daemon=True)
     worker.start()
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
-    server = FastThreadingServer(("127.0.0.1", port), IbhanHandler)
-    print(f"Ibhan Interiors server running at http://127.0.0.1:{port} (CRM SQLite: {DB_PATH})", flush=True)
+    host = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", "8090"))
+    server = FastThreadingServer((host, port), IbhanHandler)
+    print(f"Ibhan Interiors server running at http://{host}:{port} (CRM SQLite: {DB_PATH})", flush=True)
     server.serve_forever()
 
 

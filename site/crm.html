@@ -33,6 +33,10 @@
         <i data-lucide="refresh-cw" class="icon icon--16"></i>
         <span>Refresh</span>
       </button>
+      <button type="button" class="btn btn--outline btn--card" id="staffLogoutBtn">
+        <i data-lucide="log-out" class="icon icon--16"></i>
+        <span>Sign Out</span>
+      </button>
     </div>
   </header>
 
@@ -253,14 +257,14 @@
           </div>
         </div>
 
-        <!-- Editable Portfolio & Blog Content Manager -->
+        <!-- Editable Portfolio Content Manager -->
         <div class="contact-card">
-          <p class="eyebrow">Editable Portfolio &amp; Blog Store (site/data/content.json)</p>
-          <h2 style="margin-bottom: 10px;">Edit Portfolio &amp; Blog Entries</h2>
-          <p style="color: var(--ink-muted); margin-bottom: 12px;">Edit the JSON below and save to update fallback portfolio/blog metadata directly.</p>
+          <p class="eyebrow">Editable Portfolio Store (Portfolio Only · Blog managed in Blog CMS Studio)</p>
+          <h2 style="margin-bottom: 10px;">Edit Portfolio Entries</h2>
+          <p style="color: var(--ink-muted); margin-bottom: 12px;">Edit the portfolio JSON below and save to update portfolio metadata. Published blog articles are managed in <a href="/cms.html">Blog CMS Studio</a>.</p>
           <textarea id="contentJsonEditor" style="width: 100%; min-height: 200px; font-family: monospace; font-size: 0.8125rem; padding: 12px; border-radius: 10px; border: 1px solid var(--line);"></textarea>
           <div class="form-actions" style="margin-top: 12px;">
-            <button type="button" class="btn btn--primary btn--card" id="saveContentBtn">Save Portfolio &amp; Blog JSON</button>
+            <button type="button" class="btn btn--primary btn--card" id="saveContentBtn">Save Portfolio JSON</button>
             <span id="contentSaveMsg" style="font-size: 0.875rem; color: var(--success);"></span>
           </div>
         </div>
@@ -328,6 +332,11 @@
           fetch(`${API}/content`, { cache: 'no-store' }),
         ]);
 
+        if ([leadsRes, analyticsRes, autoRes].some((r) => r.status === 401)) {
+          window.location.reload();
+          return;
+        }
+
         const leadsData = await leadsRes.json();
         const analytics = await analyticsRes.json();
         const autoData = await autoRes.json();
@@ -394,8 +403,8 @@
               <td>
                 <textarea data-lead-notes rows="2" style="width:100%;min-height:52px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);margin-bottom:8px;" placeholder="Follow-up notes...">${esc(l.notes || '')}</textarea>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                  <button type="button" class="btn btn--primary btn--card" data-save-lead="${l.id}">Save</button>
-                  ${nextStg ? `<button type="button" class="btn btn--accent btn--card" data-convert-lead="${l.id}">Convert → ${nextStg}</button>` : ''}
+                  <button type="button" class="btn btn--primary btn--card" data-save-lead="${l.id}" data-orig-stage="${esc(l.stage)}" data-orig-followup="${esc(l.next_followup_date || '')}">Save</button>
+                  ${nextStg ? `<button type="button" class="btn btn--accent btn--card" data-convert-lead="${l.id}" data-orig-stage="${esc(l.stage)}" data-target-stage="${esc(nextStg)}">Convert → ${nextStg}</button>` : ''}
                   ${hasEmail ? `<button type="button" class="btn btn--outline btn--card" data-send-followup="${l.id}">Send Email</button>` : ''}
                 </div>
               </td>
@@ -406,17 +415,32 @@
           tbody.querySelectorAll('[data-save-lead]').forEach((btn) => {
             btn.addEventListener('click', async () => {
               const id = btn.dataset.saveLead;
+              const origStage = btn.dataset.origStage;
+              const origFollowup = btn.dataset.origFollowup || '';
               const row = btn.closest('tr');
+              const stageVal = row.querySelector('[data-lead-stage]').value;
+              const followupVal = row.querySelector('[data-lead-followup]').value;
+              const notesVal = row.querySelector('[data-lead-notes]').value;
+              const patchBody = {
+                expected_stage: origStage,
+                stage: stageVal,
+                notes: notesVal,
+              };
+              if (followupVal !== origFollowup) {
+                patchBody.next_followup_date = followupVal;
+              }
               btn.textContent = 'Saving...';
-              await fetch(`${API}/crm/leads/${id}`, {
+              const res = await fetch(`${API}/crm/leads/${id}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  stage: row.querySelector('[data-lead-stage]').value,
-                  next_followup_date: row.querySelector('[data-lead-followup]').value,
-                  notes: row.querySelector('[data-lead-notes]').value,
-                }),
+                body: JSON.stringify(patchBody),
               });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || !data.ok) {
+                showAutoStatus(data.error || `Failed to save lead #${id}.`, false);
+              } else {
+                showAutoStatus(`Lead #${id} saved (${data.stage}).`, true);
+              }
               await loadAll();
             });
           });
@@ -424,11 +448,13 @@
           tbody.querySelectorAll('[data-convert-lead]').forEach((btn) => {
             btn.addEventListener('click', async () => {
               const id = btn.dataset.convertLead;
+              const origStage = btn.dataset.origStage;
+              const targetStage = btn.dataset.targetStage;
               btn.textContent = 'Converting...';
               const res = await fetch(`${API}/crm/leads/${id}/convert`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({}),
+                body: JSON.stringify({ expected_stage: origStage, target_stage: targetStage }),
               });
               const data = await res.json();
               if (res.ok && data.ok) {
@@ -498,17 +524,19 @@
         const qList = autoData.email_queue || [];
         eqBody.innerHTML = qList.map((q) => {
           const isSched = q.status === 'scheduled';
+          const isFailed = q.status === 'failed';
+          const timeLabel = isSched ? `Due: ${q.scheduled_for}` : (q.sent_at ? `Sent: ${q.sent_at}` : `Processed: ${q.scheduled_for}`);
           return `
             <tr data-email-row="${q.id}">
               <td><strong>#${q.id}</strong></td>
               <td>${q.enquiry_id ? `#${q.enquiry_id}` : 'Newsletter'}</td>
               <td><strong>${esc(q.recipient_name || '-')}</strong><br><small>${esc(q.recipient_email)}</small></td>
-              <td><strong>${esc(q.subject)}</strong><br><small style="color:var(--ink-muted)">${esc(q.template_key)}</small></td>
-              <td><small>${esc(isSched ? `Due: ${q.scheduled_for}` : `Sent: ${q.sent_at || q.scheduled_for}`)}</small></td>
+              <td><strong>${esc(q.subject)}</strong><br><small style="color:var(--ink-muted)">${esc(q.template_key)}</small>${q.error_msg ? `<br><small style="color:#B42318">${esc(q.error_msg)}</small>` : ''}</td>
+              <td><small>${esc(timeLabel)}</small></td>
               <td>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                   <span class="tag-pill">${esc(q.status.toUpperCase())}${q.delivery_channel ? ` · ${esc(q.delivery_channel)}` : ''}</span>
-                  ${isSched ? `<button type="button" class="btn btn--accent btn--card" data-dispatch-email="${q.id}">Send Now</button>` : ''}
+                  ${(isSched || isFailed) ? `<button type="button" class="btn btn--accent btn--card" data-dispatch-email="${q.id}">${isFailed ? 'Retry' : 'Send Now'}</button>` : ''}
                   <button type="button" class="btn btn--outline btn--card" data-preview-email="${q.id}" data-preview-subj="${esc(q.subject)}">Preview</button>
                 </div>
               </td>
@@ -657,14 +685,18 @@
         const msg = document.getElementById('contentSaveMsg');
         try {
           const parsed = JSON.parse(editor.value);
+          const portfolio = Array.isArray(parsed) ? parsed : parsed.portfolio;
           const res = await fetch(`${API}/content`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(parsed),
+            body: JSON.stringify({ portfolio }),
           });
-          if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) {
             delete editor.dataset.dirty;
-            msg.textContent = 'Saved content.json';
+            msg.textContent = 'Saved portfolio JSON';
+          } else {
+            msg.textContent = data.error || 'Failed to save portfolio JSON';
           }
         } catch (err) {
           msg.textContent = 'Invalid JSON: ' + err.message;
@@ -674,6 +706,10 @@
       document.getElementById('filterStage').addEventListener('change', loadAll);
       document.getElementById('filterQuery').addEventListener('input', loadAll);
       document.getElementById('refreshCrmBtn').addEventListener('click', loadAll);
+      document.getElementById('staffLogoutBtn')?.addEventListener('click', async () => {
+        await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        window.location.reload();
+      });
       loadAll();
     });
   </script>
