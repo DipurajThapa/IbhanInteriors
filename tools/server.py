@@ -13,15 +13,18 @@ Optional Environment Variables for live forwarding:
 from __future__ import annotations
 
 import base64
+import html
 import json
 import os
 import re
 import smtplib
 import sqlite3
 import sys
+import threading
+import time
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -32,9 +35,11 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE_DIR = ROOT / "site"
 DATA_DIR = ROOT / "data"
 NOTIF_DIR = DATA_DIR / "notifications"
+EMAIL_OUTBOX_DIR = NOTIF_DIR / "emails"
 UPLOAD_DIR = SITE_DIR / "assets" / "uploads"
 DB_PATH = DATA_DIR / "crm.sqlite3"
 CONTENT_PATH = SITE_DIR / "data" / "content.json"
+AUTOMATION_LOCK = threading.Lock()
 
 ALLOWED_UPLOAD_EXTS = {
     ".webp": "image",
@@ -53,6 +58,16 @@ VALID_AUDIENCES = ("Homeowner", "Builder")
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def utc_offset(hours: int = 0, days: int = 0) -> str:
+    return (datetime.now(timezone.utc) + timedelta(hours=hours, days=days)).replace(microsecond=0).isoformat()
+
+
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 def normalize_phone(raw: str) -> str:
@@ -89,6 +104,7 @@ def classify_source(utm_source: str, utm_medium: str, referrer: str, cta_source:
 def init_db() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     NOTIF_DIR.mkdir(parents=True, exist_ok=True)
+    EMAIL_OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.executescript(
@@ -122,6 +138,13 @@ def init_db() -> None:
                 utm_campaign TEXT DEFAULT '',
                 referrer TEXT DEFAULT '',
                 source_channel TEXT NOT NULL DEFAULT 'Direct',
+                lead_score INTEGER NOT NULL DEFAULT 0,
+                priority TEXT NOT NULL DEFAULT 'Standard',
+                assigned_step TEXT NOT NULL DEFAULT 'Welcome & Discovery',
+                last_contacted_at TEXT DEFAULT '',
+                converted_at TEXT DEFAULT '',
+                deal_value INTEGER NOT NULL DEFAULT 0,
+                auto_followup_paused INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 FOREIGN KEY (contact_id) REFERENCES contacts(id)
@@ -173,10 +196,68 @@ def init_db() -> None:
                 blocks_json TEXT NOT NULL DEFAULT '[]',
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS email_templates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                template_key TEXT NOT NULL UNIQUE,
+                stage_trigger TEXT NOT NULL,
+                delay_hours INTEGER NOT NULL DEFAULT 0,
+                name TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                body_text TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS email_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                enquiry_id INTEGER DEFAULT 0,
+                recipient_email TEXT NOT NULL,
+                recipient_name TEXT DEFAULT '',
+                template_key TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                body_text TEXT NOT NULL,
+                body_html TEXT NOT NULL,
+                scheduled_for TEXT NOT NULL,
+                sent_at TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'scheduled',
+                delivery_channel TEXT DEFAULT '',
+                error_msg TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS automation_rules (
+                rule_key TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL,
+                is_enabled INTEGER NOT NULL DEFAULT 1,
+                last_run_at TEXT DEFAULT '',
+                runs_count INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS lead_activities (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                enquiry_id INTEGER NOT NULL,
+                activity_type TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                actor TEXT NOT NULL DEFAULT 'system',
+                created_at TEXT NOT NULL
+            );
             """
         )
+        for col, col_def in (
+            ("lead_score", "INTEGER NOT NULL DEFAULT 0"),
+            ("priority", "TEXT NOT NULL DEFAULT 'Standard'"),
+            ("assigned_step", "TEXT NOT NULL DEFAULT 'Welcome & Discovery'"),
+            ("last_contacted_at", "TEXT DEFAULT ''"),
+            ("converted_at", "TEXT DEFAULT ''"),
+            ("deal_value", "INTEGER NOT NULL DEFAULT 0"),
+            ("auto_followup_paused", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            _ensure_column(conn, "enquiries", col, col_def)
         UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
         seed_blog_posts_if_empty(conn)
+        seed_automation_if_empty(conn)
 
 
 def slugify(text: str) -> str:
@@ -352,6 +433,681 @@ def seed_blog_posts_if_empty(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+STAGE_TRANSITION_NEXT = {
+    "New": "Contacted",
+    "Contacted": "Consultation",
+    "Consultation": "Proposal",
+    "Proposal": "Won",
+}
+
+STAGE_FOLLOWUP_DAYS = {
+    "New": 1,
+    "Contacted": 2,
+    "Consultation": 2,
+    "Proposal": 3,
+}
+
+SOUTH_CORRIDOR_KEYS = (
+    "behala", "thakurpukur", "joka", "amtala", "pailan", "tollygunge",
+    "bansdroni", "naktala", "garia", "sonarpur", "parnasree", "sakher bazar",
+    "kudghat", "lake gardens", "godrej se7en", "se7en", "diamond harbour",
+)
+
+
+def seed_automation_if_empty(conn: sqlite3.Connection) -> None:
+    now = utc_now()
+    rules = [
+        (
+            "auto_qualify_and_sla",
+            "Auto-Score Leads & Set Follow-Up SLA",
+            "Scores incoming enquiries (0-100), assigns Hot/Warm/Standard priority, estimates value, and sets due dates automatically.",
+            1,
+        ),
+        (
+            "instant_client_welcome",
+            "Instant Client Welcome & Guide Email",
+            "Automatically sends a warm Brand Kit confirmation email with cost guide and WhatsApp details to leads and subscribers.",
+            1,
+        ),
+        (
+            "auto_advance_on_welcome",
+            "Auto-Convert New -> Contacted on First Touch",
+            "Moves qualified enquiries from New to Contacted automatically once their welcome follow-up email is dispatched.",
+            1,
+        ),
+        (
+            "drip_sequence_scheduler",
+            "Stage Drip Email Sequences",
+            "Schedules Day-1 nudges, Day-3 monsoon guides, Consultation checklists, Proposal 48h follow-ups, and Won onboarding emails.",
+            1,
+        ),
+        (
+            "stale_lead_escalation",
+            "Overdue SLA Reminder & Escalation",
+            "Flags open enquiries whose next follow-up date is overdue and logs a daily owner reminder without duplicating alerts.",
+            1,
+        ),
+    ]
+    for rk, name, desc, enabled in rules:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO automation_rules (rule_key, name, description, is_enabled, last_run_at, runs_count)
+            VALUES (?, ?, ?, ?, '', 0)
+            """,
+            (rk, name, desc, enabled),
+        )
+
+    templates = [
+        (
+            "lead_instant_welcome",
+            "on_create",
+            0,
+            "01 · Instant Homeowner Welcome",
+            "Thank you {{name}} · Your {{location}} home enquiry with Ibhan Interiors",
+            (
+                "Hello {{name}},\n\n"
+                "Thank you for reaching out to Ibhan Interiors regarding {{location}}.\n\n"
+                "We have noted your brief and scheduled our initial review ({{priority}} priority · follow-up by {{next_followup_date}}).\n"
+                "While we prepare your notes, you may find our honest 3-BHK Cost & Material Clarity Guide helpful:\n"
+                "https://ibhaninteriors.com/blog.html?post=3bhk-interior-cost-guide\n\n"
+                "For quick floor-plan sharing anytime, call or WhatsApp +91 96119 87667.\n\n"
+                "Warm regards,\n"
+                "Ibhan Interiors · +91 96119 87667"
+            ),
+        ),
+        (
+            "followup_24h_nudge",
+            "stage:New",
+            24,
+            "02 · 24-Hour Gentle Check-In",
+            "Quick follow-up for your {{location}} apartment · Ibhan Interiors",
+            (
+                "Hello {{name}},\n\n"
+                "Checking in gently on your {{location}} enquiry from yesterday.\n"
+                "If you already have the builder floor plan PDF or tentative possession month ready, reply here or share it on WhatsApp (+91 96119 87667) so we can prepare a realistic layout and BOQ band.\n\n"
+                "Warm regards,\n"
+                "Ibhan Interiors"
+            ),
+        ),
+        (
+            "followup_day3_guide",
+            "stage:Contacted",
+            72,
+            "03 · Day-3 Indian Climate Material Guide",
+            "Monsoon-ready kitchen & wardrobe material notes for {{location}}",
+            (
+                "Hello {{name}},\n\n"
+                "Before locking any interior quote for {{location}}, here is a quick material comparison for humid summers and heavy monsoons:\n"
+                "- Specify IS:710 BWP marine plywood around sinks and vanities.\n"
+                "- Pair wipe-clean quartz counters with 2mm PUR edge-banding.\n"
+                "- Compare room concepts on our modular kitchen gallery: https://ibhaninteriors.com/services/modular-kitchens.html\n\n"
+                "Let us know a comfortable time this week for a calm 20-minute floor-plan walkthrough.\n\n"
+                "Warm regards,\n"
+                "Ibhan Interiors · +91 96119 87667"
+            ),
+        ),
+        (
+            "consultation_prep",
+            "stage:Consultation",
+            0,
+            "04 · Consultation Booked & Prep Checklist",
+            "Your Ibhan Interiors Consultation Checklist for {{location}}",
+            (
+                "Hello {{name}},\n\n"
+                "We are glad to confirm your Consultation stage for {{location}} (follow-up date: {{next_followup_date}}).\n\n"
+                "To make our review practical and relaxed, please keep these 3 items handy if available:\n"
+                "1. Apartment carpet-area plan or builder floor plan\n"
+                "2. Must-keep appliances or existing furniture sizes\n"
+                "3. Broad wardrobe / kitchen storage wish-list\n\n"
+                "Reach us anytime on +91 96119 87667 or reply directly to this email.\n\n"
+                "Warm regards,\n"
+                "Ibhan Interiors"
+            ),
+        ),
+        (
+            "proposal_followup_48h",
+            "stage:Proposal",
+            48,
+            "05 · 48-Hour Proposal & BOQ Review Follow-Up",
+            "Questions on your itemized BOQ for {{location}}? · Ibhan Interiors",
+            (
+                "Hello {{name}},\n\n"
+                "Sharing a polite follow-up on the itemized BOQ & finish proposal we prepared for {{location}}.\n"
+                "Would you like to walk through any room specifications, hardware options, or phasing adjustments together? Happy to refine every detail so your budget feels clear before starting.\n\n"
+                "Warm regards,\n"
+                "Ibhan Interiors · +91 96119 87667"
+            ),
+        ),
+        (
+            "won_onboarding",
+            "stage:Won",
+            0,
+            "06 · Project Confirmed & Welcome Onboarding",
+            "Welcome aboard {{name}} · Starting your {{location}} home journey",
+            (
+                "Hello {{name}},\n\n"
+                "Thank you for trusting Ibhan Interiors with your home at {{location}}!\n\n"
+                "Our team is now initializing site measurement verification, drawing schedules, and weekly milestone tracking so everything moves smoothly from handover checks to move-in day.\n"
+                "Save our direct helpline (+91 96119 87667) for immediate milestone updates.\n\n"
+                "Warm regards,\n"
+                "Ibhan Interiors"
+            ),
+        ),
+        (
+            "newsletter_welcome",
+            "on_subscribe",
+            0,
+            "07 · Seasonal Newsletter Welcome",
+            "Welcome to Ibhan Interiors Home Planning Notes",
+            (
+                "Hello,\n\n"
+                "Thank you for subscribing to Ibhan Interiors seasonal planning notes.\n"
+                "Start with our practical handover and budget guides anytime:\n"
+                "https://ibhaninteriors.com/blog.html\n\n"
+                "Zero spam · Written for homeowners planning thoughtful interiors.\n\n"
+                "Warm regards,\n"
+                "Ibhan Interiors · +91 96119 87667"
+            ),
+        ),
+    ]
+    for key, trig, delay_h, name, subj, body_t in templates:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO email_templates (
+                template_key, stage_trigger, delay_hours, name, subject, body_text, is_active, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+            """,
+            (key, trig, delay_h, name, subj, body_t, now),
+        )
+    conn.commit()
+
+
+def is_rule_enabled(conn: sqlite3.Connection, rule_key: str) -> bool:
+    row = conn.execute("SELECT is_enabled FROM automation_rules WHERE rule_key = ?", (rule_key,)).fetchone()
+    return bool(row and int(row[0]) == 1)
+
+
+def compute_lead_score(
+    phone: str,
+    email: str,
+    location: str,
+    brief: str,
+    budget_range: str,
+    target_start_date: str,
+) -> tuple[int, str, int]:
+    score = 15  # baseline for verified form submission
+    if len(normalize_phone(phone)) >= 10:
+        score += 20
+    if normalize_email(email):
+        score += 20
+    if budget_range.strip():
+        score += 15
+    if target_start_date.strip():
+        score += 10
+    loc_l = (location or "").lower()
+    if any(k in loc_l for k in SOUTH_CORRIDOR_KEYS):
+        score += 10
+    brief_l = (brief or "").lower()
+    if len(brief_l) >= 24 or any(w in brief_l for w in ("bhk", "kitchen", "wardrobe", "turnkey", "renovation")):
+        score += 10
+    score = min(100, max(10, score))
+    priority = "Hot" if score >= 75 else ("Warm" if score >= 45 else "Standard")
+
+    est_value = 750000
+    if "3bhk" in brief_l or "3-bhk" in brief_l or "3 bhk" in brief_l:
+        est_value = 1250000
+    elif "2bhk" in brief_l or "2-bhk" in brief_l or "2 bhk" in brief_l:
+        est_value = 850000
+    elif "kitchen" in brief_l:
+        est_value = 320000
+    elif "wardrobe" in brief_l:
+        est_value = 240000
+    elif "renovation" in brief_l:
+        est_value = 950000
+    return score, priority, est_value
+
+
+def log_lead_activity(
+    conn: sqlite3.Connection,
+    enquiry_id: int,
+    activity_type: str,
+    summary: str,
+    actor: str = "system",
+    created_at: str | None = None,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO lead_activities (enquiry_id, activity_type, summary, actor, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (enquiry_id, activity_type, summary, actor, created_at or utc_now()),
+    )
+
+
+def build_email_html(subject: str, body_text: str) -> str:
+    paragraphs = "".join(
+        f'<p style="margin:0 0 14px;color:#23252B;font-size:15px;line-height:1.6;">{html.escape(line)}</p>'
+        for line in body_text.split("\n")
+        if line.strip()
+    )
+    return (
+        '<!doctype html><html><body style="margin:0;padding:24px;background:#F5F1E8;'
+        'font-family:Outfit,Arial,sans-serif;color:#23252B;">'
+        '<div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #DFD7C8;'
+        'border-top:4px solid #C2A05A;border-radius:14px;overflow:hidden;">'
+        '<div style="background:#0E1F3D;padding:20px 24px;color:#F5F1E8;">'
+        '<div style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#C2A05A;">Ibhan Interiors</div>'
+        f'<h2 style="margin:6px 0 0;font-size:20px;font-weight:600;color:#F5F1E8;">{html.escape(subject)}</h2>'
+        '</div>'
+        f'<div style="padding:24px;">{paragraphs}'
+        '<div style="margin-top:20px;padding-top:16px;border-top:1px solid #ECE6DA;font-size:12px;color:#4E5158;">'
+        'Ibhan Interiors · +91 96119 87667 · ibhaninteriors@gmail.com'
+        '</div></div></div></body></html>'
+    )
+
+
+def render_template_fields(tpl: sqlite3.Row, ctx: dict[str, str]) -> tuple[str, str, str]:
+    subj = tpl["subject"]
+    body = tpl["body_text"]
+    for k, v in ctx.items():
+        placeholder = "{{" + k + "}}"
+        subj = subj.replace(placeholder, str(v or ""))
+        body = body.replace(placeholder, str(v or ""))
+    return subj, body, build_email_html(subj, body)
+
+
+def enqueue_template_email(
+    conn: sqlite3.Connection,
+    enquiry_id: int,
+    recipient_email: str,
+    recipient_name: str,
+    template_key: str,
+    ctx: dict[str, str],
+    *,
+    force_delay_hours: int | None = None,
+    send_immediately: bool = False,
+) -> int | None:
+    email_addr = normalize_email(recipient_email)
+    if not email_addr or "@" not in email_addr:
+        return None
+    tpl = conn.execute(
+        "SELECT * FROM email_templates WHERE template_key = ? AND is_active = 1",
+        (template_key,),
+    ).fetchone()
+    if tpl is None:
+        return None
+
+    if enquiry_id > 0:
+        dup = conn.execute(
+            "SELECT id FROM email_queue WHERE enquiry_id = ? AND template_key = ? AND status IN ('scheduled', 'sent')",
+            (enquiry_id, template_key),
+        ).fetchone()
+        if dup is not None:
+            return int(dup[0])
+
+    delay_h = int(tpl["delay_hours"]) if force_delay_hours is None else int(force_delay_hours)
+    now = utc_now()
+    scheduled_for = now if delay_h <= 0 else utc_offset(hours=delay_h)
+    subj, body_t, body_h = render_template_fields(tpl, ctx)
+
+    cur = conn.execute(
+        """
+        INSERT INTO email_queue (
+            enquiry_id, recipient_email, recipient_name, template_key,
+            subject, body_text, body_html, scheduled_for, status, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?)
+        """,
+        (enquiry_id, email_addr, recipient_name, template_key, subj, body_t, body_h, scheduled_for, now),
+    )
+    qid = int(cur.lastrowid)
+    if enquiry_id > 0:
+        log_lead_activity(conn, enquiry_id, "email_scheduled", f"Queued '{tpl['name']}' for {email_addr}", "system", now)
+    if send_immediately or delay_h <= 0:
+        q_row = conn.execute("SELECT * FROM email_queue WHERE id = ?", (qid,)).fetchone()
+        if q_row is not None:
+            dispatch_email_item(conn, q_row, now)
+    return qid
+
+
+def dispatch_email_item(conn: sqlite3.Connection, q_row: sqlite3.Row, now_iso: str | None = None) -> dict[str, Any]:
+    now = now_iso or utc_now()
+    qid = int(q_row["id"])
+    recipient = q_row["recipient_email"]
+    subject = q_row["subject"]
+    body_text = q_row["body_text"]
+    body_html = q_row["body_html"]
+
+    channel = "local_outbox"
+    err_msg = ""
+    smtp_host = os.environ.get("SMTP_HOST", "").strip()
+    if smtp_host:
+        try:
+            msg = EmailMessage()
+            msg["Subject"] = subject
+            msg["From"] = os.environ.get("SMTP_USER", os.environ.get("OWNER_EMAIL", "ibhaninteriors@gmail.com"))
+            msg["To"] = recipient
+            msg.set_content(body_text)
+            msg.add_alternative(body_html, subtype="html")
+            port = int(os.environ.get("SMTP_PORT", "587"))
+            with smtplib.SMTP(smtp_host, port, timeout=6) as server:
+                server.starttls()
+                user = os.environ.get("SMTP_USER", "")
+                pw = os.environ.get("SMTP_PASS", "")
+                if user and pw:
+                    server.login(user, pw)
+                server.send_message(msg)
+            channel = "smtp_email"
+        except Exception as exc:
+            err_msg = f"smtp_fallback_local ({exc})"
+            channel = "local_outbox"
+
+    EMAIL_OUTBOX_DIR.mkdir(parents=True, exist_ok=True)
+    html_file = EMAIL_OUTBOX_DIR / f"email_{qid}.html"
+    meta_file = EMAIL_OUTBOX_DIR / f"email_{qid}.json"
+    html_file.write_text(body_html, encoding="utf-8")
+    meta_file.write_text(
+        json.dumps(
+            {
+                "id": qid,
+                "enquiry_id": int(q_row["enquiry_id"] or 0),
+                "recipient_email": recipient,
+                "recipient_name": q_row["recipient_name"] or "",
+                "template_key": q_row["template_key"],
+                "subject": subject,
+                "delivery_channel": channel,
+                "sent_at": now,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    conn.execute(
+        """
+        UPDATE email_queue
+        SET status = 'sent', sent_at = ?, delivery_channel = ?, error_msg = ?
+        WHERE id = ?
+        """,
+        (now, channel, err_msg, qid),
+    )
+    enq_id = int(q_row["enquiry_id"] or 0)
+    if enq_id > 0:
+        conn.execute(
+            "UPDATE enquiries SET last_contacted_at = ?, updated_at = ? WHERE id = ?",
+            (now, now, enq_id),
+        )
+        log_lead_activity(conn, enq_id, "email_sent", f"Sent '{subject}' to {recipient} ({channel})", "system", now)
+    return {"id": qid, "status": "sent", "delivery_channel": channel}
+
+
+def build_lead_context(lead_row: sqlite3.Row, contact_row: sqlite3.Row | None) -> dict[str, str]:
+    name = (contact_row["name"] if contact_row else "") or "Homeowner"
+    phone = (contact_row["phone"] if contact_row else "") or "+91 96119 87667"
+    email = (contact_row["email"] if contact_row else "") or ""
+    return {
+        "name": name,
+        "location": lead_row["project_location"],
+        "brief": lead_row["brief"],
+        "stage": lead_row["stage"],
+        "priority": lead_row["priority"] if "priority" in lead_row.keys() else "Standard",
+        "next_followup_date": lead_row["next_followup_date"] or utc_now()[:10],
+        "phone": phone,
+        "email": email,
+    }
+
+
+def apply_stage_transition(
+    conn: sqlite3.Connection,
+    lead_id: int,
+    target_stage: str,
+    *,
+    notes: str | None = None,
+    next_followup_date: str | None = None,
+    deal_value: int | None = None,
+    auto_followup_paused: int | None = None,
+    actor: str = "owner",
+) -> dict[str, Any]:
+    row = conn.execute("SELECT * FROM enquiries WHERE id = ?", (lead_id,)).fetchone()
+    if row is None:
+        raise KeyError("Lead not found")
+
+    old_stage = row["stage"]
+    now = utc_now()
+    final_notes = row["notes"] if notes is None else notes.strip()
+    final_deal = int(row["deal_value"] or 0) if deal_value is None else int(deal_value)
+
+    if next_followup_date is not None:
+        final_followup = next_followup_date.strip()
+    elif target_stage != old_stage:
+        if target_stage in ("Won", "Lost"):
+            final_followup = ""
+        else:
+            final_followup = utc_offset(days=STAGE_FOLLOWUP_DAYS.get(target_stage, 2))[:10]
+    else:
+        final_followup = row["next_followup_date"] or ""
+
+    converted_at = row["converted_at"] or ""
+    if target_stage in ("Consultation", "Proposal", "Won") and not converted_at:
+        converted_at = now
+
+    if auto_followup_paused is not None:
+        paused = int(bool(auto_followup_paused))
+    elif target_stage in ("Won", "Lost"):
+        paused = 1
+    else:
+        paused = int(row["auto_followup_paused"] or 0)
+
+    assigned_step = {
+        "New": "Welcome & Discovery",
+        "Contacted": "Floor-Plan Collection",
+        "Consultation": "Design & Budget Walkthrough",
+        "Proposal": "Itemized BOQ Review",
+        "Won": "Onboarding & Site Execution",
+        "Lost": "Closed / Archived",
+    }.get(target_stage, "Follow-Up")
+
+    conn.execute(
+        """
+        UPDATE enquiries
+        SET stage = ?, next_followup_date = ?, notes = ?, deal_value = ?,
+            converted_at = ?, auto_followup_paused = ?, assigned_step = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (target_stage, final_followup, final_notes, final_deal, converted_at, paused, assigned_step, now, lead_id),
+    )
+
+    if target_stage != old_stage:
+        log_lead_activity(conn, lead_id, "stage_change", f"Stage converted: {old_stage} -> {target_stage}", actor, now)
+        ev_map = {
+            "Consultation": "consultation_booked",
+            "Proposal": "proposal_sent",
+            "Won": "lead_won",
+        }
+        if target_stage in ev_map:
+            conn.execute(
+                """
+                INSERT INTO funnel_events (event_type, audience_tag, source_channel, landing_page, cta_source, meta_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ev_map[target_stage],
+                    row["audience_tag"],
+                    row["source_channel"],
+                    row["landing_page"],
+                    row["cta_source"],
+                    json.dumps({"lead_id": lead_id, "from": old_stage, "to": target_stage}),
+                    now,
+                ),
+            )
+
+        # Cancel superseded pending drip emails from previous stages
+        conn.execute(
+            """
+            UPDATE email_queue
+            SET status = 'cancelled', error_msg = ?
+            WHERE enquiry_id = ? AND status = 'scheduled' AND template_key != 'lead_instant_welcome'
+            """,
+            (f"Superseded by stage transition to {target_stage}", lead_id),
+        )
+
+        # Schedule/dispatch stage-matched email sequence
+        if is_rule_enabled(conn, "drip_sequence_scheduler"):
+            updated_row = conn.execute("SELECT * FROM enquiries WHERE id = ?", (lead_id,)).fetchone()
+            contact_row = conn.execute("SELECT * FROM contacts WHERE id = ?", (row["contact_id"],)).fetchone()
+            if updated_row is not None and contact_row is not None and contact_row["email"]:
+                ctx = build_lead_context(updated_row, contact_row)
+                tpls = conn.execute(
+                    "SELECT * FROM email_templates WHERE stage_trigger = ? AND is_active = 1",
+                    (f"stage:{target_stage}",),
+                ).fetchall()
+                for tpl in tpls:
+                    enqueue_template_email(
+                        conn,
+                        lead_id,
+                        contact_row["email"],
+                        contact_row["name"],
+                        tpl["template_key"],
+                        ctx,
+                        send_immediately=(int(tpl["delay_hours"]) == 0),
+                    )
+    elif final_notes != (row["notes"] or ""):
+        log_lead_activity(conn, lead_id, "note", f"Updated notes: {final_notes[:120]}", actor, now)
+
+    latest = conn.execute("SELECT * FROM enquiries WHERE id = ?", (lead_id,)).fetchone()
+    return dict(latest) if latest else {"id": lead_id, "stage": target_stage}
+
+
+def run_automation_cycle(force_due: bool = False, email_id: int | None = None) -> dict[str, Any]:
+    with AUTOMATION_LOCK:
+        now = utc_now()
+        today_str = now[:10]
+        summary = {"sent_emails": 0, "scheduled_drips": 0, "auto_advanced": 0, "escalated": 0, "run_at": now}
+
+        with db_conn() as conn:
+            # 1. Dispatch due (or targeted) emails
+            if email_id is not None:
+                due_rows = conn.execute(
+                    "SELECT * FROM email_queue WHERE id = ? AND status = 'scheduled'",
+                    (email_id,),
+                ).fetchall()
+            elif force_due:
+                due_rows = conn.execute(
+                    "SELECT * FROM email_queue WHERE status = 'scheduled' ORDER BY id ASC"
+                ).fetchall()
+            else:
+                due_rows = conn.execute(
+                    "SELECT * FROM email_queue WHERE status = 'scheduled' AND scheduled_for <= ? ORDER BY id ASC",
+                    (now,),
+                ).fetchall()
+
+            for q_row in due_rows:
+                dispatch_email_item(conn, q_row, now)
+                summary["sent_emails"] += 1
+
+            # 2. Auto-advance New leads whose instant welcome email was sent
+            if is_rule_enabled(conn, "auto_advance_on_welcome"):
+                new_rows = conn.execute(
+                    """
+                    SELECT e.id FROM enquiries e
+                    JOIN email_queue q ON q.enquiry_id = e.id
+                    WHERE e.stage = 'New' AND e.auto_followup_paused = 0
+                      AND q.template_key = 'lead_instant_welcome' AND q.status = 'sent'
+                    GROUP BY e.id
+                    """
+                ).fetchall()
+                for nr in new_rows:
+                    apply_stage_transition(conn, int(nr["id"]), "Contacted", actor="automation")
+                    summary["auto_advanced"] += 1
+                conn.execute(
+                    "UPDATE automation_rules SET last_run_at = ?, runs_count = runs_count + ? WHERE rule_key = 'auto_advance_on_welcome'",
+                    (now, 1 if summary["auto_advanced"] or force_due else 0),
+                )
+
+            # 3. Schedule missing stage drip emails for active leads
+            if is_rule_enabled(conn, "drip_sequence_scheduler"):
+                active_leads = conn.execute(
+                    """
+                    SELECT e.*, c.name AS c_name, c.phone AS c_phone, c.email AS c_email
+                    FROM enquiries e
+                    JOIN contacts c ON c.id = e.contact_id
+                    WHERE e.stage IN ('New', 'Contacted', 'Consultation', 'Proposal')
+                      AND e.auto_followup_paused = 0 AND c.email != ''
+                    """
+                ).fetchall()
+                for lead in active_leads:
+                    tpls = conn.execute(
+                        "SELECT * FROM email_templates WHERE stage_trigger = ? AND is_active = 1",
+                        (f"stage:{lead['stage']}",),
+                    ).fetchall()
+                    for tpl in tpls:
+                        exists = conn.execute(
+                            "SELECT 1 FROM email_queue WHERE enquiry_id = ? AND template_key = ?",
+                            (lead["id"], tpl["template_key"]),
+                        ).fetchone()
+                        if exists is None:
+                            ctx = build_lead_context(lead, {"name": lead["c_name"], "phone": lead["c_phone"], "email": lead["c_email"]})  # type: ignore[arg-type]
+                            enqueue_template_email(
+                                conn,
+                                int(lead["id"]),
+                                lead["c_email"],
+                                lead["c_name"],
+                                tpl["template_key"],
+                                ctx,
+                                send_immediately=False,
+                            )
+                            summary["scheduled_drips"] += 1
+                conn.execute(
+                    "UPDATE automation_rules SET last_run_at = ?, runs_count = runs_count + 1 WHERE rule_key = 'drip_sequence_scheduler'",
+                    (now,),
+                )
+
+            # 4. Escalate overdue follow-ups (once per lead per day)
+            if is_rule_enabled(conn, "stale_lead_escalation"):
+                overdue = conn.execute(
+                    """
+                    SELECT e.id, e.project_location, e.next_followup_date, e.stage, c.name
+                    FROM enquiries e
+                    JOIN contacts c ON c.id = e.contact_id
+                    WHERE e.stage IN ('New', 'Contacted', 'Consultation', 'Proposal')
+                      AND e.next_followup_date != '' AND e.next_followup_date < ?
+                    """,
+                    (today_str,),
+                ).fetchall()
+                for od in overdue:
+                    already_logged = conn.execute(
+                        """
+                        SELECT 1 FROM lead_activities
+                        WHERE enquiry_id = ? AND activity_type = 'sla_escalation' AND created_at LIKE ?
+                        """,
+                        (od["id"], f"{today_str}%"),
+                    ).fetchone()
+                    if already_logged is None:
+                        log_lead_activity(
+                            conn,
+                            int(od["id"]),
+                            "sla_escalation",
+                            f"Follow-up overdue (due {od['next_followup_date']} while in {od['stage']})",
+                            "automation",
+                            now,
+                        )
+                        summary["escalated"] += 1
+                conn.execute(
+                    "UPDATE automation_rules SET last_run_at = ?, runs_count = runs_count + 1 WHERE rule_key = 'stale_lead_escalation'",
+                    (now,),
+                )
+
+        return summary
+
+
+def automation_worker_loop() -> None:
+    while True:
+        time.sleep(30)
+        try:
+            run_automation_cycle(force_due=False)
+        except Exception:
+            pass
+
+
 def db_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -364,7 +1120,7 @@ def dispatch_owner_notification(
     lead_payload: dict[str, Any],
 ) -> int:
     owner_email = os.environ.get("OWNER_EMAIL", "ibhaninteriors@gmail.com")
-    subject = f"[Ibhan Interiors CRM] New {lead_payload['audience_tag']} Enquiry — {lead_payload['name']} ({lead_payload['project_location']})"
+    subject = f"[Ibhan Interiors CRM] New {lead_payload['audience_tag']} Enquiry · {lead_payload['name']} ({lead_payload['project_location']})"
     body = (
         f"New enquiry saved in CRM (Lead #{enquiry_id})\n"
         f"Audience Tag: {lead_payload['audience_tag']}\n"
@@ -560,6 +1316,15 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._handle_get_analytics()
             return
 
+        if parsed.path == "/api/crm/automation":
+            self._handle_get_automation()
+            return
+
+        m_outbox = re.match(r"^/api/crm/outbox/(\d+)$", parsed.path)
+        if m_outbox:
+            self._handle_get_outbox_email(int(m_outbox.group(1)))
+            return
+
         if parsed.path == "/api/content":
             if CONTENT_PATH.exists():
                 data = json.loads(CONTENT_PATH.read_text(encoding="utf-8"))
@@ -607,6 +1372,20 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._handle_cms_upload()
             return
 
+        if parsed.path == "/api/crm/automation/run":
+            self._handle_run_automation()
+            return
+
+        m_conv = re.match(r"^/api/crm/leads/(\d+)/convert$", parsed.path)
+        if m_conv:
+            self._handle_convert_lead(int(m_conv.group(1)))
+            return
+
+        m_send = re.match(r"^/api/crm/leads/(\d+)/send-email$", parsed.path)
+        if m_send:
+            self._handle_manual_lead_email(int(m_send.group(1)))
+            return
+
         self._send_json(404, {"error": "Not found"})
 
     def do_PATCH(self) -> None:
@@ -615,12 +1394,20 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         if m:
             self._handle_patch_lead(int(m.group(1)))
             return
+        m_rule = re.match(r"^/api/crm/automation/rules/([^/]+)$", parsed.path)
+        if m_rule:
+            self._handle_patch_rule(m_rule.group(1))
+            return
         self._send_json(404, {"error": "Not found"})
 
     def do_PUT(self) -> None:
         parsed = urlparse(self.path)
         if parsed.path == "/api/content":
             self._handle_put_content()
+            return
+        m_tpl = re.match(r"^/api/crm/automation/templates/(\d+)$", parsed.path)
+        if m_tpl:
+            self._handle_put_template(int(m_tpl.group(1)))
             return
         m_post = re.match(r"^/api/cms/posts/(\d+)$", parsed.path)
         if m_post:
@@ -712,6 +1499,13 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 )
                 return
 
+            lead_score, priority, est_deal_value = compute_lead_score(
+                phone, email, project_location, brief, budget_range, target_start_date
+            )
+            sla_date = ""
+            if is_rule_enabled(conn, "auto_qualify_and_sla"):
+                sla_date = now[:10] if priority == "Hot" else utc_offset(days=1)[:10]
+
             contact_id = upsert_contact(conn, name, phone, email, audience_tag, now)
             cur = conn.execute(
                 """
@@ -719,8 +1513,9 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     submission_id, contact_id, audience_tag, project_location, brief,
                     budget_range, target_start_date, stage, next_followup_date, notes,
                     landing_page, cta_source, utm_source, utm_medium, utm_campaign,
-                    referrer, source_channel, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'New', '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    referrer, source_channel, lead_score, priority, assigned_step,
+                    deal_value, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'New', ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Welcome & Discovery', ?, ?, ?)
                 """,
                 (
                     submission_id,
@@ -730,6 +1525,7 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     brief,
                     budget_range,
                     target_start_date,
+                    sla_date,
                     landing_page,
                     cta_source,
                     utm_source,
@@ -737,11 +1533,22 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     utm_campaign,
                     referrer,
                     source_channel,
+                    lead_score,
+                    priority,
+                    est_deal_value,
                     now,
                     now,
                 ),
             )
             lead_id = int(cur.lastrowid)
+            log_lead_activity(
+                conn,
+                lead_id,
+                "created",
+                f"Enquiry captured for {project_location} · Score {lead_score}/100 ({priority})",
+                "system",
+                now,
+            )
 
             conn.execute(
                 """
@@ -753,7 +1560,7 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     source_channel,
                     landing_page,
                     cta_source,
-                    json.dumps({"lead_id": lead_id, "utm_campaign": utm_campaign}),
+                    json.dumps({"lead_id": lead_id, "utm_campaign": utm_campaign, "lead_score": lead_score}),
                     now,
                 ),
             )
@@ -777,6 +1584,44 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 },
             )
 
+            norm_email = normalize_email(email)
+            final_stage = "New"
+            welcome_email_id = None
+            if norm_email and is_rule_enabled(conn, "instant_client_welcome"):
+                ctx = {
+                    "name": name,
+                    "location": project_location,
+                    "brief": brief,
+                    "stage": "New",
+                    "priority": priority,
+                    "next_followup_date": sla_date or now[:10],
+                    "phone": normalize_phone(phone) or "+91 96119 87667",
+                    "email": norm_email,
+                }
+                welcome_email_id = enqueue_template_email(
+                    conn,
+                    lead_id,
+                    norm_email,
+                    name,
+                    "lead_instant_welcome",
+                    ctx,
+                    send_immediately=True,
+                )
+                if welcome_email_id and is_rule_enabled(conn, "auto_advance_on_welcome"):
+                    apply_stage_transition(conn, lead_id, "Contacted", actor="automation")
+                    final_stage = "Contacted"
+
+            if is_rule_enabled(conn, "auto_qualify_and_sla"):
+                conn.execute(
+                    "UPDATE automation_rules SET last_run_at = ?, runs_count = runs_count + 1 WHERE rule_key = 'auto_qualify_and_sla'",
+                    (now,),
+                )
+            if welcome_email_id:
+                conn.execute(
+                    "UPDATE automation_rules SET last_run_at = ?, runs_count = runs_count + 1 WHERE rule_key = 'instant_client_welcome'",
+                    (now,),
+                )
+
         self._send_json(
             201,
             {
@@ -785,7 +1630,10 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 "lead_id": lead_id,
                 "contact_id": contact_id,
                 "notification_id": notif_id,
-                "stage": "New",
+                "welcome_email_id": welcome_email_id,
+                "stage": final_stage,
+                "lead_score": lead_score,
+                "priority": priority,
                 "audience_tag": audience_tag,
                 "source_channel": source_channel,
             },
@@ -849,6 +1697,16 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     "INSERT INTO newsletter_subscribers (email, source_page, created_at) VALUES (?, ?, ?)",
                     (email, source_page, now),
                 )
+                if is_rule_enabled(conn, "instant_client_welcome"):
+                    enqueue_template_email(
+                        conn,
+                        0,
+                        email,
+                        email.split("@")[0].title(),
+                        "newsletter_welcome",
+                        {"name": "Friend", "email": email, "location": "South Kolkata corridor"},
+                        send_immediately=True,
+                    )
             conn.execute(
                 """
                 INSERT INTO funnel_events (event_type, audience_tag, source_channel, landing_page, cta_source, meta_json, created_at)
@@ -917,38 +1775,236 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 self._send_json(400, {"ok": False, "error": f"Invalid stage: {new_stage}"})
                 return
 
-            next_followup_date = str(data.get("next_followup_date", row["next_followup_date"])).strip()
-            notes = str(data.get("notes", row["notes"])).strip()
-            now = utc_now()
+            next_followup_date = str(data["next_followup_date"]) if "next_followup_date" in data else None
+            notes = str(data["notes"]) if "notes" in data else None
+            deal_value = int(data["deal_value"]) if "deal_value" in data and str(data["deal_value"]).isdigit() else None
+            auto_paused = int(bool(data["auto_followup_paused"])) if "auto_followup_paused" in data else None
 
-            conn.execute(
-                """
-                UPDATE enquiries
-                SET stage = ?, next_followup_date = ?, notes = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (new_stage, next_followup_date, notes, now, lead_id),
+            updated = apply_stage_transition(
+                conn,
+                lead_id,
+                new_stage,
+                notes=notes,
+                next_followup_date=next_followup_date,
+                deal_value=deal_value,
+                auto_followup_paused=auto_paused,
+                actor="owner",
             )
 
-            if new_stage != row["stage"] and new_stage in ("Consultation", "Proposal"):
-                ev = "consultation_booked" if new_stage == "Consultation" else "proposal_sent"
-                conn.execute(
-                    """
-                    INSERT INTO funnel_events (event_type, audience_tag, source_channel, landing_page, cta_source, meta_json, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        ev,
-                        row["audience_tag"],
-                        row["source_channel"],
-                        row["landing_page"],
-                        row["cta_source"],
-                        json.dumps({"lead_id": lead_id}),
-                        now,
-                    ),
-                )
+        self._send_json(200, {"ok": True, "lead_id": lead_id, "stage": updated["stage"], "lead": updated})
 
-        self._send_json(200, {"ok": True, "lead_id": lead_id, "stage": new_stage})
+    def _handle_convert_lead(self, lead_id: int) -> None:
+        try:
+            data = self._read_json_body()
+        except Exception:
+            data = {}
+
+        with db_conn() as conn:
+            row = conn.execute("SELECT * FROM enquiries WHERE id = ?", (lead_id,)).fetchone()
+            if row is None:
+                self._send_json(404, {"ok": False, "error": "Lead not found"})
+                return
+
+            current_stage = row["stage"]
+            target_stage = str(data.get("target_stage", "")).strip() or STAGE_TRANSITION_NEXT.get(current_stage, "")
+            if not target_stage or target_stage not in VALID_STAGES:
+                self._send_json(400, {"ok": False, "error": f"Lead is already in final stage ({current_stage})."})
+                return
+
+            deal_val = int(data["deal_value"]) if "deal_value" in data and str(data["deal_value"]).isdigit() else None
+            notes_val = str(data["notes"]) if "notes" in data else None
+            updated = apply_stage_transition(
+                conn,
+                lead_id,
+                target_stage,
+                notes=notes_val,
+                deal_value=deal_val,
+                actor="owner_convert",
+            )
+
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "lead_id": lead_id,
+                "from_stage": current_stage,
+                "stage": updated["stage"],
+                "lead": updated,
+            },
+        )
+
+    def _handle_manual_lead_email(self, lead_id: int) -> None:
+        try:
+            data = self._read_json_body()
+        except Exception:
+            data = {}
+
+        with db_conn() as conn:
+            lead = conn.execute("SELECT * FROM enquiries WHERE id = ?", (lead_id,)).fetchone()
+            if lead is None:
+                self._send_json(404, {"ok": False, "error": "Lead not found"})
+                return
+            contact = conn.execute("SELECT * FROM contacts WHERE id = ?", (lead["contact_id"],)).fetchone()
+            if contact is None or not contact["email"]:
+                self._send_json(400, {"ok": False, "error": "Lead has no email address for follow-up."})
+                return
+
+            template_key = str(data.get("template_key", "")).strip()
+            if not template_key:
+                stage_tpl = conn.execute(
+                    "SELECT template_key FROM email_templates WHERE stage_trigger = ? AND is_active = 1 LIMIT 1",
+                    (f"stage:{lead['stage']}",),
+                ).fetchone()
+                template_key = stage_tpl["template_key"] if stage_tpl else "lead_instant_welcome"
+
+            ctx = build_lead_context(lead, contact)
+            qid = enqueue_template_email(
+                conn,
+                lead_id,
+                contact["email"],
+                contact["name"],
+                template_key,
+                ctx,
+                force_delay_hours=0,
+                send_immediately=True,
+            )
+        self._send_json(200, {"ok": True, "email_id": qid, "template_key": template_key})
+
+    def _handle_get_automation(self) -> None:
+        with db_conn() as conn:
+            rules = [dict(r) for r in conn.execute("SELECT * FROM automation_rules ORDER BY rowid ASC").fetchall()]
+            templates = [dict(r) for r in conn.execute("SELECT * FROM email_templates ORDER BY id ASC").fetchall()]
+            queue_rows = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT q.id, q.enquiry_id, q.recipient_email, q.recipient_name,
+                           q.template_key, q.subject, q.scheduled_for, q.sent_at,
+                           q.status, q.delivery_channel, q.created_at
+                    FROM email_queue q
+                    ORDER BY q.id DESC LIMIT 60
+                    """
+                ).fetchall()
+            ]
+            activities = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT a.*, e.project_location, c.name AS contact_name
+                    FROM lead_activities a
+                    LEFT JOIN enquiries e ON e.id = a.enquiry_id
+                    LEFT JOIN contacts c ON c.id = e.contact_id
+                    ORDER BY a.id DESC LIMIT 40
+                    """
+                ).fetchall()
+            ]
+            stats_row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_leads,
+                    SUM(CASE WHEN stage IN ('Consultation', 'Proposal', 'Won') THEN 1 ELSE 0 END) AS converted_leads,
+                    SUM(CASE WHEN stage = 'Won' THEN 1 ELSE 0 END) AS won_leads,
+                    ROUND(COALESCE(AVG(lead_score), 0), 0) AS avg_score
+                FROM enquiries
+                """
+            ).fetchone()
+            q_counts = conn.execute(
+                """
+                SELECT
+                    SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_count,
+                    SUM(CASE WHEN status = 'scheduled' THEN 1 ELSE 0 END) AS scheduled_count
+                FROM email_queue
+                """
+            ).fetchone()
+
+        total_leads = int(stats_row["total_leads"] or 0) if stats_row else 0
+        converted = int(stats_row["converted_leads"] or 0) if stats_row else 0
+        conv_rate = round((converted / total_leads) * 100, 1) if total_leads else 0.0
+        self._send_json(
+            200,
+            {
+                "rules": rules,
+                "templates": templates,
+                "email_queue": queue_rows,
+                "activities": activities,
+                "stats": {
+                    "total_leads": total_leads,
+                    "converted_leads": converted,
+                    "won_leads": int(stats_row["won_leads"] or 0) if stats_row else 0,
+                    "conversion_rate": conv_rate,
+                    "avg_lead_score": int(stats_row["avg_score"] or 0) if stats_row else 0,
+                    "emails_sent": int(q_counts["sent_count"] or 0) if q_counts else 0,
+                    "emails_scheduled": int(q_counts["scheduled_count"] or 0) if q_counts else 0,
+                },
+            },
+        )
+
+    def _handle_get_outbox_email(self, email_id: int) -> None:
+        with db_conn() as conn:
+            row = conn.execute("SELECT body_html FROM email_queue WHERE id = ?", (email_id,)).fetchone()
+        if row is None:
+            self._send_json(404, {"error": "Email not found"})
+            return
+        raw = str(row["body_html"] or "").encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _handle_run_automation(self) -> None:
+        try:
+            data = self._read_json_body()
+        except Exception:
+            data = {}
+        force_due = bool(data.get("force_due", False))
+        email_id = int(data["email_id"]) if "email_id" in data and str(data["email_id"]).isdigit() else None
+        result = run_automation_cycle(force_due=force_due, email_id=email_id)
+        self._send_json(200, {"ok": True, **result})
+
+    def _handle_patch_rule(self, rule_key: str) -> None:
+        try:
+            data = self._read_json_body()
+        except Exception:
+            self._send_json(400, {"ok": False, "error": "Invalid JSON"})
+            return
+        enabled = 1 if data.get("is_enabled") else 0
+        with db_conn() as conn:
+            cur = conn.execute(
+                "UPDATE automation_rules SET is_enabled = ? WHERE rule_key = ?",
+                (enabled, rule_key),
+            )
+            if cur.rowcount == 0:
+                self._send_json(404, {"ok": False, "error": "Rule not found"})
+                return
+        self._send_json(200, {"ok": True, "rule_key": rule_key, "is_enabled": bool(enabled)})
+
+    def _handle_put_template(self, tpl_id: int) -> None:
+        try:
+            data = self._read_json_body()
+        except Exception:
+            self._send_json(400, {"ok": False, "error": "Invalid JSON"})
+            return
+        now = utc_now()
+        with db_conn() as conn:
+            row = conn.execute("SELECT * FROM email_templates WHERE id = ?", (tpl_id,)).fetchone()
+            if row is None:
+                self._send_json(404, {"ok": False, "error": "Template not found"})
+                return
+            subject = str(data.get("subject", row["subject"])).strip() or row["subject"]
+            body_text = str(data.get("body_text", row["body_text"])).strip() or row["body_text"]
+            delay_hours = int(data.get("delay_hours", row["delay_hours"]))
+            is_active = 1 if data.get("is_active", row["is_active"]) else 0
+            conn.execute(
+                """
+                UPDATE email_templates
+                SET subject = ?, body_text = ?, delay_hours = ?, is_active = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (subject, body_text, max(0, delay_hours), is_active, now, tpl_id),
+            )
+            updated = dict(conn.execute("SELECT * FROM email_templates WHERE id = ?", (tpl_id,)).fetchone())
+        self._send_json(200, {"ok": True, "template": updated})
 
     def _handle_get_analytics(self) -> None:
         with db_conn() as conn:
@@ -1285,6 +2341,8 @@ class FastThreadingServer(ThreadingHTTPServer):
 
 def main() -> None:
     init_db()
+    worker = threading.Thread(target=automation_worker_loop, daemon=True)
+    worker.start()
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
     server = FastThreadingServer(("127.0.0.1", port), IbhanHandler)
     print(f"Ibhan Interiors server running at http://127.0.0.1:{port} (CRM SQLite: {DB_PATH})", flush=True)

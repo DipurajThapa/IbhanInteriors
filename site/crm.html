@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Studio CRM, Funnel Analytics &amp; Content Editor · Ibhan Interiors</title>
+  <title>Automated Studio CRM, Lead Conversion &amp; Email Sequences · Ibhan Interiors</title>
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#0E1F3D" />
   <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml" />
@@ -22,10 +22,14 @@
       <a class="nav-capsule__link" href="/services.html">Services</a>
       <a class="nav-capsule__link" href="/blog.html">Blog</a>
       <a class="nav-capsule__link" href="/cms.html">Blog CMS</a>
-      <a class="nav-capsule__link is-active" href="/crm.html">CRM</a>
+      <a class="nav-capsule__link is-active" href="/crm.html">CRM Automation</a>
     </nav>
     <div class="topbar__actions">
-      <button type="button" class="btn btn--outline" id="refreshCrmBtn">
+      <button type="button" class="btn btn--accent btn--card" id="runAutoDueBtn">
+        <i data-lucide="zap" class="icon icon--16"></i>
+        <span>Run Automation</span>
+      </button>
+      <button type="button" class="btn btn--outline btn--card" id="refreshCrmBtn">
         <i data-lucide="refresh-cw" class="icon icon--16"></i>
         <span>Refresh</span>
       </button>
@@ -35,28 +39,43 @@
   <main>
     <section class="page-hero">
       <div class="container">
-        <p class="eyebrow">Single Pipeline · Manual Personal Follow-Up</p>
-        <h1>Ibhan Interiors Lead CRM &amp; Source Attribution</h1>
-        <p class="section-head__lede" style="margin-top: 8px;">Pipeline: <strong>New → Contacted → Consultation → Proposal → Won / Lost</strong>. WhatsApp clicks are tracked separately from confirmed enquiries.</p>
+        <p class="eyebrow">Automated Scoring · Stage Conversion · Drip Email Engine</p>
+        <h1>Ibhan Interiors CRM, Conversion &amp; Email Automation</h1>
+        <p class="section-head__lede" style="margin-top: 8px;">Automated lead scoring, instant homeowner welcome emails, 1-click stage conversion (<strong>New → Contacted → Consultation → Proposal → Won</strong>), and scheduled drip follow-ups.</p>
       </div>
     </section>
 
     <section class="section">
-      <div class="container" style="display: grid; gap: 32px;">
-        <!-- Funnel KPI Ledger -->
-        <div class="ledger" id="kpiLedger" style="margin-bottom: 0;">
-          <div class="ledger__cell"><span class="ledger__label">CTA Clicks</span><span class="ledger__val" id="kpiCta">0</span></div>
-          <div class="ledger__cell"><span class="ledger__label">Confirmed Enquiries</span><span class="ledger__val" id="kpiEnq">0</span></div>
-          <div class="ledger__cell"><span class="ledger__label">WhatsApp Clicks (Sep.)</span><span class="ledger__val" id="kpiWa">0</span></div>
-          <div class="ledger__cell"><span class="ledger__label">Consultations Booked</span><span class="ledger__val" id="kpiCons">0</span></div>
-          <div class="ledger__cell"><span class="ledger__label">Proposals Sent</span><span class="ledger__val" id="kpiProp">0</span></div>
-          <div class="ledger__cell"><span class="ledger__label">Open Pipeline</span><span class="ledger__val" id="kpiOpen">0</span></div>
+      <div class="container" style="display: grid; gap: 36px;">
+        <!-- Primary Funnel KPI Ledger -->
+        <div style="display: grid; gap: 14px;">
+          <div class="ledger" id="kpiLedger" style="margin-bottom: 0;">
+            <div class="ledger__cell"><span class="ledger__label">CTA Clicks</span><span class="ledger__val" id="kpiCta">0</span></div>
+            <div class="ledger__cell"><span class="ledger__label">Confirmed Enquiries</span><span class="ledger__val" id="kpiEnq">0</span></div>
+            <div class="ledger__cell"><span class="ledger__label">WhatsApp Clicks (Sep.)</span><span class="ledger__val" id="kpiWa">0</span></div>
+            <div class="ledger__cell"><span class="ledger__label">Consultations Booked</span><span class="ledger__val" id="kpiCons">0</span></div>
+            <div class="ledger__cell"><span class="ledger__label">Proposals Sent</span><span class="ledger__val" id="kpiProp">0</span></div>
+            <div class="ledger__cell"><span class="ledger__label">Open Pipeline</span><span class="ledger__val" id="kpiOpen">0</span></div>
+          </div>
+
+          <!-- Automation & Conversion KPIs -->
+          <div class="ledger" id="autoKpiLedger" style="margin-bottom: 0;">
+            <div class="ledger__cell"><span class="ledger__label">Won Projects</span><span class="ledger__val" id="kpiWon">0</span></div>
+            <div class="ledger__cell"><span class="ledger__label">Lead Conversion Rate</span><span class="ledger__val" id="kpiConvRate">0%</span></div>
+            <div class="ledger__cell"><span class="ledger__label">Avg Lead Score</span><span class="ledger__val" id="kpiAvgScore">0</span></div>
+            <div class="ledger__cell"><span class="ledger__label">Emails Sent</span><span class="ledger__val" id="kpiEmailsSent">0</span></div>
+            <div class="ledger__cell"><span class="ledger__label">Follow-Ups Queued</span><span class="ledger__val" id="kpiEmailsQueued">0</span></div>
+            <div class="ledger__cell"><span class="ledger__label">Newsletter Subscribers</span><span class="ledger__val" id="kpiSubs">0</span></div>
+          </div>
         </div>
 
         <!-- Lead Filters + Pipeline Table -->
         <div>
           <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px;">
-            <h2>Enquiries Pipeline</h2>
+            <div>
+              <h2>Enquiries &amp; Lead Conversion Pipeline</h2>
+              <p style="font-size: 0.875rem; color: var(--ink-muted);">Score priority, convert leads along the workflow, and trigger tailored follow-up emails cleanly.</p>
+            </div>
             <div style="display: flex; flex-wrap: wrap; gap: 8px;">
               <select id="filterStage" aria-label="Filter by stage" style="min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line);">
                 <option value="">All Stages</option>
@@ -75,18 +94,100 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>ID &amp; Tag</th>
+                  <th>ID, Score &amp; Tag</th>
                   <th>Contact</th>
-                  <th>Location &amp; Brief</th>
+                  <th>Location, Brief &amp; Est. Value</th>
                   <th>Source</th>
                   <th>Stage &amp; Follow-Up</th>
-                  <th>Notes &amp; Save</th>
+                  <th>Notes &amp; Actions</th>
                 </tr>
               </thead>
               <tbody id="leadsTableBody">
                 <tr><td colspan="6">Loading leads...</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- Automation Workflow Rules & Runner -->
+        <div class="contact-card">
+          <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+            <div>
+              <p class="eyebrow">Background Worker · 30s Loop + On-Demand Dispatch</p>
+              <h2>Automated CRM Workflow Rules</h2>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+              <button type="button" class="btn btn--primary btn--card" id="dispatchAllQueuedBtn">
+                <i data-lucide="send" class="icon icon--16"></i>
+                <span>Dispatch Queued Emails Now</span>
+              </button>
+            </div>
+          </div>
+          <div class="form-status" id="autoRunStatus" role="status" aria-live="polite" hidden style="margin-bottom: 14px;"></div>
+          <div id="automationRulesGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;"></div>
+        </div>
+
+        <!-- Automated Email Outbox & Scheduled Sequence Queue -->
+        <div>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+            <div>
+              <h2>Automated Email Follow-Up Queue &amp; Sent Outbox</h2>
+              <p style="font-size: 0.875rem; color: var(--ink-muted);">Scheduled sequence emails dispatch automatically when due or via SMTP when configured; inspect any HTML email below.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Email #</th>
+                  <th>Lead #</th>
+                  <th>Recipient</th>
+                  <th>Subject &amp; Template</th>
+                  <th>Schedule / Sent</th>
+                  <th>Status &amp; Preview</th>
+                </tr>
+              </thead>
+              <tbody id="emailQueueBody">
+                <tr><td colspan="6">Loading email automation queue...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Editable Follow-Up Email Templates -->
+        <div class="contact-card">
+          <p class="eyebrow">Email Sequence Templates · Dynamic Placeholders</p>
+          <h2 style="margin-bottom: 6px;">Edit Follow-Up Email Automation Templates</h2>
+          <p style="color: var(--ink-muted); font-size: 0.875rem; margin-bottom: 14px;">Available placeholders: <code>{{name}}</code>, <code>{{location}}</code>, <code>{{priority}}</code>, <code>{{stage}}</code>, <code>{{next_followup_date}}</code>, <code>{{phone}}</code></p>
+          <div class="enquiry-form">
+            <div class="form-row-2">
+              <div class="field">
+                <label for="tplSelect">Select Automation Template</label>
+                <select id="tplSelect"></select>
+              </div>
+              <div class="field">
+                <label for="tplDelay">Send Delay After Trigger (Hours)</label>
+                <input id="tplDelay" type="number" min="0" max="720" value="0" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="tplSubject">Email Subject Line</label>
+              <input id="tplSubject" type="text" />
+            </div>
+            <div class="field">
+              <label for="tplBody">Email Body Content</label>
+              <textarea id="tplBody" style="min-height: 150px;"></textarea>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+              <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.875rem; font-weight: 500;">
+                <input id="tplActive" type="checkbox" checked style="width: 18px; height: 18px;" />
+                <span>Template Active in Automation Sequence</span>
+              </label>
+              <div class="form-actions">
+                <button type="button" class="btn btn--primary btn--card" id="tplSaveBtn">Save Email Template</button>
+              </div>
+            </div>
+            <div class="form-status" id="tplSaveStatus" role="status" aria-live="polite" hidden></div>
           </div>
         </div>
 
@@ -111,22 +212,44 @@
           </div>
         </div>
 
-        <!-- Owner Notifications Log -->
-        <div>
-          <h2 style="margin-bottom: 12px;">Owner Email / Spool Notifications</h2>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Notif #</th>
-                  <th>Lead #</th>
-                  <th>Recipient</th>
-                  <th>Subject</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody id="notifTableBody"></tbody>
-            </table>
+        <!-- Owner Notifications & Lead Activity Timeline -->
+        <div style="display: grid; grid-template-columns: 1fr; gap: 28px;">
+          <div>
+            <h2 style="margin-bottom: 12px;">Automation &amp; Lead Conversion Activity Log</h2>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Lead</th>
+                    <th>Event Type</th>
+                    <th>Summary</th>
+                    <th>Actor</th>
+                  </tr>
+                </thead>
+                <tbody id="activityFeedBody">
+                  <tr><td colspan="5">Loading activity feed...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <h2 style="margin-bottom: 12px;">Owner Email / Spool Notifications</h2>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Notif #</th>
+                    <th>Lead #</th>
+                    <th>Recipient</th>
+                    <th>Subject</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="notifTableBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
 
@@ -134,16 +257,32 @@
         <div class="contact-card">
           <p class="eyebrow">Editable Portfolio &amp; Blog Store (site/data/content.json)</p>
           <h2 style="margin-bottom: 10px;">Edit Portfolio &amp; Blog Entries</h2>
-          <p style="color: var(--ink-muted); margin-bottom: 12px;">Edit the JSON below and save to update the homepage portfolio cards, blog index, and article reader immediately.</p>
-          <textarea id="contentJsonEditor" style="width: 100%; min-height: 240px; font-family: monospace; font-size: 0.8125rem; padding: 12px; border-radius: 10px; border: 1px solid var(--line);"></textarea>
+          <p style="color: var(--ink-muted); margin-bottom: 12px;">Edit the JSON below and save to update fallback portfolio/blog metadata directly.</p>
+          <textarea id="contentJsonEditor" style="width: 100%; min-height: 200px; font-family: monospace; font-size: 0.8125rem; padding: 12px; border-radius: 10px; border: 1px solid var(--line);"></textarea>
           <div class="form-actions" style="margin-top: 12px;">
-            <button type="button" class="btn btn--primary" id="saveContentBtn">Save Portfolio &amp; Blog JSON</button>
+            <button type="button" class="btn btn--primary btn--card" id="saveContentBtn">Save Portfolio &amp; Blog JSON</button>
             <span id="contentSaveMsg" style="font-size: 0.875rem; color: var(--success);"></span>
           </div>
         </div>
       </div>
     </section>
   </main>
+
+  <!-- Email Preview Modal -->
+  <dialog class="enquiry-dialog" id="emailPreviewDialog" aria-labelledby="emailPreviewTitle" style="width: min(680px, calc(100vw - 24px));">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow" id="emailPreviewMeta">Email Outbox Preview</p>
+          <h2 id="emailPreviewTitle" style="font-size: 1.25rem;">Rendered Client Follow-Up</h2>
+        </div>
+        <button type="button" class="dialog-close" id="closeEmailPreview">
+          <i data-lucide="x" class="icon icon--16"></i><span>Close</span>
+        </button>
+      </div>
+      <iframe id="emailPreviewFrame" title="Email HTML preview" style="width: 100%; min-height: 400px; border: 1px solid var(--line); border-radius: 10px; background: #fff;"></iframe>
+    </div>
+  </dialog>
 
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
   <script src="/js/site-config.js" defer></script>
@@ -152,6 +291,28 @@
     window.addEventListener('DOMContentLoaded', () => {
       const API = (window.IBHAN_CONFIG && window.IBHAN_CONFIG.apiBase) || '/api';
       const STAGES = ['New', 'Contacted', 'Consultation', 'Proposal', 'Won', 'Lost'];
+      const NEXT_STAGE = { New: 'Contacted', Contacted: 'Consultation', Consultation: 'Proposal', Proposal: 'Won' };
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+      let templatesCache = [];
+
+      function showAutoStatus(msg, ok = true) {
+        const box = document.getElementById('autoRunStatus');
+        if (!box) return;
+        box.hidden = false;
+        box.className = `form-status ${ok ? 'form-status--success' : 'form-status--error'}`;
+        box.textContent = msg;
+      }
+
+      function fillTemplateEditor(tplId) {
+        const t = templatesCache.find((x) => String(x.id) === String(tplId)) || templatesCache[0];
+        if (!t) return;
+        document.getElementById('tplSelect').value = String(t.id);
+        document.getElementById('tplDelay').value = String(t.delay_hours ?? 0);
+        document.getElementById('tplSubject').value = t.subject || '';
+        document.getElementById('tplBody').value = t.body_text || '';
+        document.getElementById('tplActive').checked = Number(t.is_active) === 1;
+      }
 
       async function loadAll() {
         const stg = document.getElementById('filterStage').value;
@@ -160,18 +321,21 @@
         if (stg) params.set('stage', stg);
         if (q) params.set('q', q);
 
-        const [leadsRes, analyticsRes, contentRes] = await Promise.all([
+        const [leadsRes, analyticsRes, autoRes, contentRes] = await Promise.all([
           fetch(`${API}/crm/leads?${params.toString()}`, { cache: 'no-store' }),
           fetch(`${API}/crm/analytics`, { cache: 'no-store' }),
+          fetch(`${API}/crm/automation`, { cache: 'no-store' }),
           fetch(`${API}/content`, { cache: 'no-store' }),
         ]);
 
         const leadsData = await leadsRes.json();
         const analytics = await analyticsRes.json();
+        const autoData = await autoRes.json();
         const content = await contentRes.json();
 
         const t = analytics.totals || {};
         const s = analytics.stages || {};
+        const st = autoData.stats || {};
         document.getElementById('kpiCta').textContent = t.cta_clicks || 0;
         document.getElementById('kpiEnq').textContent = t.enquiries_saved || 0;
         document.getElementById('kpiWa').textContent = t.whatsapp_clicks || 0;
@@ -180,54 +344,232 @@
         const openCount = (s.New || 0) + (s.Contacted || 0) + (s.Consultation || 0) + (s.Proposal || 0);
         document.getElementById('kpiOpen').textContent = openCount;
 
+        document.getElementById('kpiWon').textContent = st.won_leads ?? (s.Won || 0);
+        document.getElementById('kpiConvRate').textContent = `${st.conversion_rate ?? 0}%`;
+        document.getElementById('kpiAvgScore').textContent = `${st.avg_lead_score ?? 0}/100`;
+        document.getElementById('kpiEmailsSent').textContent = st.emails_sent ?? 0;
+        document.getElementById('kpiEmailsQueued').textContent = st.emails_scheduled ?? 0;
+        document.getElementById('kpiSubs').textContent = t.newsletter_subscribers ?? 0;
+
+        // Render Leads Table with Score & Convert controls
         const tbody = document.getElementById('leadsTableBody');
         const leads = leadsData.leads || [];
         if (!leads.length) {
           tbody.innerHTML = '<tr><td colspan="6">No matching enquiries yet.</td></tr>';
         } else {
-          tbody.innerHTML = leads.map((l) => `
+          tbody.innerHTML = leads.map((l) => {
+            const nextStg = NEXT_STAGE[l.stage];
+            const pri = l.priority || 'Standard';
+            const score = l.lead_score ?? 0;
+            const hasEmail = Boolean((l.contact_email || '').trim());
+            const estRupees = l.deal_value ? `₹${(Number(l.deal_value) / 100000).toFixed(1)}L` : '-';
+            return `
             <tr data-lead-row="${l.id}">
-              <td><strong>#${l.id}</strong><br><span class="tag-pill">${l.audience_tag}</span></td>
-              <td><strong>${l.contact_name}</strong><br>${l.contact_phone || ''}<br>${l.contact_email || ''}</td>
-              <td><strong>${l.project_location}</strong><br>${l.brief}<br><small style="color:var(--ink-muted)">Budget: ${l.budget_range || '-'} | Start: ${l.target_start_date || '-'}</small></td>
-              <td><strong>${l.source_channel}</strong><br><small>${l.landing_page || '/'}</small><br><small>${l.utm_campaign || l.cta_source || ''}</small></td>
               <td>
-                <select data-lead-stage style="min-height:44px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);margin-bottom:6px;width:100%;">
-                  ${STAGES.map((st) => `<option value="${st}" ${st === l.stage ? 'selected' : ''}>${st}</option>`).join('')}
-                </select>
-                <input type="date" data-lead-followup value="${l.next_followup_date || ''}" style="min-height:44px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);width:100%;" aria-label="Next follow-up date for lead ${l.id}" />
+                <strong>#${l.id}</strong><br>
+                <span class="tag-pill">${esc(pri)} · ${score}/100</span><br>
+                <small style="color:var(--ink-muted)">${esc(l.assigned_step || '')}</small>
               </td>
               <td>
-                <textarea data-lead-notes rows="2" style="width:100%;min-height:56px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);margin-bottom:6px;" placeholder="Follow-up notes...">${l.notes || ''}</textarea>
-                <button type="button" class="btn btn--primary" data-save-lead="${l.id}" style="min-height:44px;padding:8px 14px;">Save</button>
+                <strong>${esc(l.contact_name)}</strong><br>
+                ${esc(l.contact_phone || '')}<br>
+                <small>${esc(l.contact_email || '')}</small>
+              </td>
+              <td>
+                <strong>${esc(l.project_location)}</strong><br>
+                ${esc(l.brief)}<br>
+                <small style="color:var(--ink-muted)">Est: ${estRupees} · Start: ${esc(l.target_start_date || '-')}</small>
+              </td>
+              <td>
+                <strong>${esc(l.source_channel)}</strong><br>
+                <small>${esc(l.landing_page || '/')}</small><br>
+                <small>${esc(l.utm_campaign || l.cta_source || '')}</small>
+              </td>
+              <td>
+                <select data-lead-stage style="min-height:40px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);margin-bottom:6px;width:100%;">
+                  ${STAGES.map((stOpt) => `<option value="${stOpt}" ${stOpt === l.stage ? 'selected' : ''}>${stOpt}</option>`).join('')}
+                </select>
+                <input type="date" data-lead-followup value="${esc(l.next_followup_date || '')}" style="min-height:40px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);width:100%;" aria-label="Next follow-up date for lead ${l.id}" />
+              </td>
+              <td>
+                <textarea data-lead-notes rows="2" style="width:100%;min-height:52px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);margin-bottom:8px;" placeholder="Follow-up notes...">${esc(l.notes || '')}</textarea>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                  <button type="button" class="btn btn--primary btn--card" data-save-lead="${l.id}">Save</button>
+                  ${nextStg ? `<button type="button" class="btn btn--accent btn--card" data-convert-lead="${l.id}">Convert → ${nextStg}</button>` : ''}
+                  ${hasEmail ? `<button type="button" class="btn btn--outline btn--card" data-send-followup="${l.id}">Send Email</button>` : ''}
+                </div>
               </td>
             </tr>
-          `).join('');
+          `;
+          }).join('');
 
           tbody.querySelectorAll('[data-save-lead]').forEach((btn) => {
             btn.addEventListener('click', async () => {
               const id = btn.dataset.saveLead;
               const row = btn.closest('tr');
-              const payload = {
-                stage: row.querySelector('[data-lead-stage]').value,
-                next_followup_date: row.querySelector('[data-lead-followup]').value,
-                notes: row.querySelector('[data-lead-notes]').value,
-              };
               btn.textContent = 'Saving...';
               await fetch(`${API}/crm/leads/${id}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
+                body: JSON.stringify({
+                  stage: row.querySelector('[data-lead-stage]').value,
+                  next_followup_date: row.querySelector('[data-lead-followup]').value,
+                  notes: row.querySelector('[data-lead-notes]').value,
+                }),
               });
+              await loadAll();
+            });
+          });
+
+          tbody.querySelectorAll('[data-convert-lead]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const id = btn.dataset.convertLead;
+              btn.textContent = 'Converting...';
+              const res = await fetch(`${API}/crm/leads/${id}/convert`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({}),
+              });
+              const data = await res.json();
+              if (res.ok && data.ok) {
+                showAutoStatus(`Lead #${id} converted from ${data.from_stage} -> ${data.stage} and follow-up automation updated.`, true);
+              } else {
+                showAutoStatus(data.error || 'Could not convert lead', false);
+              }
+              await loadAll();
+            });
+          });
+
+          tbody.querySelectorAll('[data-send-followup]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const id = btn.dataset.sendFollowup;
+              btn.textContent = 'Sending...';
+              const res = await fetch(`${API}/crm/leads/${id}/send-email`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({}),
+              });
+              const data = await res.json();
+              if (res.ok && data.ok) {
+                showAutoStatus(`Follow-up email (#${data.email_id}) dispatched to Lead #${id}.`, true);
+              } else {
+                showAutoStatus(data.error || 'Could not send follow-up email', false);
+              }
               await loadAll();
             });
           });
         }
 
+        // Render Automation Rules Grid
+        const rulesEl = document.getElementById('automationRulesGrid');
+        rulesEl.innerHTML = (autoData.rules || []).map((r) => {
+          const on = Number(r.is_enabled) === 1;
+          return `
+            <article class="climate-card" style="border-top-color:${on ? 'var(--ib-gold)' : 'var(--line)'};">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span class="tag-pill">${on ? 'ACTIVE' : 'PAUSED'} · ${r.runs_count} RUNS</span>
+                <button type="button" class="btn btn--outline btn--card" data-toggle-rule="${esc(r.rule_key)}" data-next-enabled="${on ? '0' : '1'}">
+                  <span>${on ? 'Pause' : 'Enable'}</span>
+                </button>
+              </div>
+              <h3 class="climate-card__title" style="font-size:1.05rem;">${esc(r.name)}</h3>
+              <p class="climate-card__copy">${esc(r.description)}</p>
+              <small style="color:var(--ink-muted);">Last run: ${esc(r.last_run_at || 'Awaiting trigger')}</small>
+            </article>
+          `;
+        }).join('');
+
+        rulesEl.querySelectorAll('[data-toggle-rule]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const key = btn.dataset.toggleRule;
+            const nextEnabled = btn.dataset.nextEnabled === '1';
+            await fetch(`${API}/crm/automation/rules/${encodeURIComponent(key)}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ is_enabled: nextEnabled }),
+            });
+            showAutoStatus(`Automation rule "${key}" ${nextEnabled ? 'enabled' : 'paused'}.`, true);
+            await loadAll();
+          });
+        });
+
+        // Render Email Follow-Up Queue & Outbox
+        const eqBody = document.getElementById('emailQueueBody');
+        const qList = autoData.email_queue || [];
+        eqBody.innerHTML = qList.map((q) => {
+          const isSched = q.status === 'scheduled';
+          return `
+            <tr data-email-row="${q.id}">
+              <td><strong>#${q.id}</strong></td>
+              <td>${q.enquiry_id ? `#${q.enquiry_id}` : 'Newsletter'}</td>
+              <td><strong>${esc(q.recipient_name || '-')}</strong><br><small>${esc(q.recipient_email)}</small></td>
+              <td><strong>${esc(q.subject)}</strong><br><small style="color:var(--ink-muted)">${esc(q.template_key)}</small></td>
+              <td><small>${esc(isSched ? `Due: ${q.scheduled_for}` : `Sent: ${q.sent_at || q.scheduled_for}`)}</small></td>
+              <td>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                  <span class="tag-pill">${esc(q.status.toUpperCase())}${q.delivery_channel ? ` · ${esc(q.delivery_channel)}` : ''}</span>
+                  ${isSched ? `<button type="button" class="btn btn--accent btn--card" data-dispatch-email="${q.id}">Send Now</button>` : ''}
+                  <button type="button" class="btn btn--outline btn--card" data-preview-email="${q.id}" data-preview-subj="${esc(q.subject)}">Preview</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('') || '<tr><td colspan="6">No follow-up emails queued or sent yet.</td></tr>';
+
+        eqBody.querySelectorAll('[data-dispatch-email]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const eid = Number(btn.dataset.dispatchEmail);
+            btn.textContent = 'Sending...';
+            const res = await fetch(`${API}/crm/automation/run`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email_id: eid }),
+            });
+            const data = await res.json();
+            showAutoStatus(`Dispatched queued email #${eid} (${data.sent_emails || 0} sent).`, true);
+            await loadAll();
+          });
+        });
+
+        eqBody.querySelectorAll('[data-preview-email]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const eid = btn.dataset.previewEmail;
+            const dlg = document.getElementById('emailPreviewDialog');
+            document.getElementById('emailPreviewMeta').textContent = `Outbox Email #${eid}`;
+            document.getElementById('emailPreviewTitle').textContent = btn.dataset.previewSubj || 'Email Preview';
+            document.getElementById('emailPreviewFrame').src = `${API}/crm/outbox/${eid}`;
+            if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+          });
+        });
+
+        // Populate Templates Dropdown once or preserve current selection
+        templatesCache = autoData.templates || [];
+        const selEl = document.getElementById('tplSelect');
+        const prevSel = selEl.value;
+        selEl.innerHTML = templatesCache.map((tpl) => `<option value="${tpl.id}">${esc(tpl.name)} (${esc(tpl.stage_trigger)})</option>`).join('');
+        if (prevSel && templatesCache.some((x) => String(x.id) === prevSel)) {
+          selEl.value = prevSel;
+        } else if (templatesCache.length && !document.getElementById('tplSubject').value) {
+          fillTemplateEditor(templatesCache[0].id);
+        }
+
+        // Render Activity Feed
+        const actBody = document.getElementById('activityFeedBody');
+        actBody.innerHTML = (autoData.activities || []).map((a) => `
+          <tr>
+            <td><small>${esc((a.created_at || '').replace('T', ' ').slice(0, 19))}</small></td>
+            <td>#${a.enquiry_id} ${a.contact_name ? `· ${esc(a.contact_name)}` : ''}</td>
+            <td><span class="tag-pill">${esc(a.activity_type)}</span></td>
+            <td>${esc(a.summary)}</td>
+            <td><small>${esc(a.actor)}</small></td>
+          </tr>
+        `).join('') || '<tr><td colspan="5">No activity recorded yet.</td></tr>';
+
+        // Source Attribution
         const srcBody = document.getElementById('sourceTableBody');
         srcBody.innerHTML = (analytics.by_source || []).map((r) => `
           <tr>
-            <td><strong>${r.source}</strong></td>
+            <td><strong>${esc(r.source)}</strong></td>
             <td>${r.cta_clicks}</td>
             <td>${r.enquiries_saved}</td>
             <td>${r.whatsapp_clicks}</td>
@@ -237,14 +579,15 @@
           </tr>
         `).join('') || '<tr><td colspan="7">No events recorded yet.</td></tr>';
 
+        // Owner Notifications
         const notifBody = document.getElementById('notifTableBody');
         notifBody.innerHTML = (leadsData.notifications || []).map((n) => `
           <tr>
             <td>#${n.id}</td>
             <td>#${n.enquiry_id}</td>
-            <td>${n.recipient}</td>
-            <td>${n.subject}</td>
-            <td>${n.channel} (${n.status})</td>
+            <td>${esc(n.recipient)}</td>
+            <td>${esc(n.subject)}</td>
+            <td>${esc(n.channel)} (${esc(n.status)})</td>
           </tr>
         `).join('') || '<tr><td colspan="5">No notifications yet.</td></tr>';
 
@@ -253,6 +596,58 @@
           editor.value = JSON.stringify(content, null, 2);
         }
       }
+
+      document.getElementById('tplSelect').addEventListener('change', (e) => fillTemplateEditor(e.target.value));
+      document.getElementById('tplSaveBtn').addEventListener('click', async () => {
+        const id = document.getElementById('tplSelect').value;
+        const msgBox = document.getElementById('tplSaveStatus');
+        const res = await fetch(`${API}/crm/automation/templates/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            delay_hours: Number(document.getElementById('tplDelay').value || 0),
+            subject: document.getElementById('tplSubject').value,
+            body_text: document.getElementById('tplBody').value,
+            is_active: document.getElementById('tplActive').checked,
+          }),
+        });
+        const data = await res.json();
+        msgBox.hidden = false;
+        if (res.ok && data.ok) {
+          msgBox.className = 'form-status form-status--success';
+          msgBox.textContent = `Saved template "${data.template.name}".`;
+          await loadAll();
+        } else {
+          msgBox.className = 'form-status form-status--error';
+          msgBox.textContent = data.error || 'Could not save template.';
+        }
+      });
+
+      document.getElementById('runAutoDueBtn').addEventListener('click', async () => {
+        const res = await fetch(`${API}/crm/automation/run`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ force_due: false }),
+        });
+        const data = await res.json();
+        showAutoStatus(`Automation cycle finished: ${data.sent_emails} sent, ${data.auto_advanced} auto-advanced, ${data.scheduled_drips} scheduled, ${data.escalated} overdue flagged.`, true);
+        await loadAll();
+      });
+
+      document.getElementById('dispatchAllQueuedBtn').addEventListener('click', async () => {
+        const res = await fetch(`${API}/crm/automation/run`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ force_due: true }),
+        });
+        const data = await res.json();
+        showAutoStatus(`Dispatched ${data.sent_emails} queued follow-up email(s) and updated ${data.auto_advanced} lead(s).`, true);
+        await loadAll();
+      });
+
+      document.getElementById('closeEmailPreview')?.addEventListener('click', () => {
+        document.getElementById('emailPreviewDialog')?.close();
+      });
 
       document.getElementById('contentJsonEditor')?.addEventListener('input', (e) => {
         e.target.dataset.dirty = '1';
