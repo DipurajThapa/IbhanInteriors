@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Blog CMS &amp; Media Publishing Studio · Ibhan Interiors</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0E1F3D" />
+  <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/assets/brand/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261207i" />
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <a class="brand" href="/index.html#top"><img class="brand__logo" src="/assets/brand/header-logo-light-bg.svg" alt="Ibhan Interiors" /></a>
+    <nav class="nav-capsule" aria-label="Primary navigation">
+      <a class="nav-capsule__link" href="/index.html#top">Website</a>
+      <a class="nav-capsule__link" href="/services.html">Services</a>
+      <a class="nav-capsule__link" href="/blog.html">Blog</a>
+      <a class="nav-capsule__link is-active" href="/cms.html">Blog CMS</a>
+      <a class="nav-capsule__link" href="/crm.html">CRM</a>
+    </nav>
+    <div class="topbar__actions">
+      <button type="button" class="btn btn--accent btn--card" id="cmsNewBtn">
+        <i data-lucide="plus" class="icon icon--16"></i>
+        <span>New Article</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="container">
+        <p class="eyebrow">Structured Publishing Backend · SQLite + Local Media Upload</p>
+        <h1>Ibhan Interiors Blog CMS Studio</h1>
+        <p class="section-head__lede" style="margin-top: 8px;">Draft, section, upload images or videos, and publish directly to the Blog Journal.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container cms-shell">
+        <!-- Left Sidebar: Post List -->
+        <aside class="cms-panel" aria-label="CMS articles list">
+          <div style="display: grid; gap: 8px;">
+            <input id="cmsSearch" type="search" placeholder="Search articles..." style="width:100%; min-height:42px; padding:8px 12px; border-radius:8px; border:1px solid var(--line);" />
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="blog-filter-pill is-active" data-cms-status="all">All</button>
+              <button type="button" class="blog-filter-pill" data-cms-status="published">Published</button>
+              <button type="button" class="blog-filter-pill" data-cms-status="draft">Drafts</button>
+            </div>
+          </div>
+          <div id="cmsPostList" style="display:grid; gap:8px;"></div>
+        </aside>
+
+        <!-- Right Editor Workspace -->
+        <section class="cms-panel" aria-label="Article editor">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--line);">
+            <div>
+              <p class="eyebrow" id="cmsEditorMode" style="margin-bottom:2px;">Editing Article</p>
+              <h2 id="cmsEditorTitle" style="font-size:1.375rem;">Select or create an article</h2>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <a class="btn btn--outline btn--card" id="cmsPreviewLink" href="/blog.html" target="_blank" rel="noopener noreferrer">
+                <span>Preview Blog</span>
+                <i data-lucide="arrow-up-right" class="icon icon--16"></i>
+              </a>
+              <button type="button" class="btn btn--outline btn--card" id="cmsDeleteBtn" style="color: var(--error); border-color: rgba(180,35,24,0.3);">
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+
+          <form id="cmsForm" class="enquiry-form" novalidate>
+            <input type="hidden" id="cmsId" value="" />
+
+            <div class="form-row-2">
+              <div class="field"><label for="cmsTitle">Article Title *</label><input id="cmsTitle" type="text" required placeholder="e.g., Monsoon Wardrobe Ventilation Guide" /></div>
+              <div class="field"><label for="cmsSlug">URL Slug</label><input id="cmsSlug" type="text" placeholder="auto-generated-from-title" /></div>
+            </div>
+
+            <div class="field"><label for="cmsSubtitle">Subtitle / Deck</label><input id="cmsSubtitle" type="text" placeholder="Clear editorial summary shown under the H1..." /></div>
+
+            <div class="form-row-2">
+              <div class="field">
+                <label for="cmsCategory">Category</label>
+                <select id="cmsCategory">
+                  <option value="Budget & Planning">Budget &amp; Planning</option>
+                  <option value="Materials & Finishes">Materials &amp; Finishes</option>
+                  <option value="Handover Prep">Handover Prep</option>
+                  <option value="Indian Climate">Indian Climate</option>
+                  <option value="Home Stories">Home Stories</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cmsStatus">Publish Status</label>
+                <select id="cmsStatus">
+                  <option value="published">Published (Live on Blog)</option>
+                  <option value="draft">Draft (Hidden)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="field"><label for="cmsReadTime">Read Time</label><input id="cmsReadTime" type="text" value="4 min read" /></div>
+              <div class="field"><label for="cmsDate">Publish Date</label><input id="cmsDate" type="date" /></div>
+            </div>
+
+            <div class="field"><label for="cmsTags">Tags (comma separated)</label><input id="cmsTags" type="text" placeholder="BWP Plywood, Monsoon Care, 3-BHK" /></div>
+            <div class="field"><label for="cmsExcerpt">Card Excerpt</label><textarea id="cmsExcerpt" style="min-height: 68px;" placeholder="Short 1–2 line summary displayed on blog cards..."></textarea></div>
+
+            <!-- Cover Image + Direct Upload -->
+            <div class="cms-block-card">
+              <div class="cms-block-head">
+                <strong style="font-size:0.875rem; color: var(--ib-sapphire);">Cover Image &amp; Caption</strong>
+                <label class="btn btn--outline btn--card" style="cursor:pointer;">
+                  <i data-lucide="upload" class="icon icon--16"></i>
+                  <span>Upload Image</span>
+                  <input id="cmsCoverFile" type="file" accept="image/*" hidden />
+                </label>
+              </div>
+              <div class="form-row-2">
+                <div class="field"><label for="cmsCoverUrl">Cover Image URL</label><input id="cmsCoverUrl" type="text" placeholder="/assets/uploads/... or /assets/stills/..." /></div>
+                <div class="field"><label for="cmsCoverCaption">Cover Caption</label><input id="cmsCoverCaption" type="text" placeholder="Optional photo caption" /></div>
+              </div>
+              <img id="cmsCoverPreview" src="" alt="" hidden style="max-height:180px; width:auto; border-radius:8px; border:1px solid var(--line);" />
+            </div>
+
+            <!-- Structured Media & Content Blocks Builder -->
+            <div style="display:grid; gap:12px;">
+              <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+                <div>
+                  <p class="eyebrow" style="margin:0;">Article Sections &amp; Media</p>
+                  <h3 style="font-size:1.125rem;">Content Blocks</h3>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                  <button type="button" class="btn btn--outline btn--card" data-add-block="text">+ Text</button>
+                  <button type="button" class="btn btn--outline btn--card" data-add-block="image">+ Image</button>
+                  <button type="button" class="btn btn--outline btn--card" data-add-block="video">+ Video</button>
+                  <button type="button" class="btn btn--outline btn--card" data-add-block="callout">+ Climate Tip</button>
+                  <button type="button" class="btn btn--outline btn--card" data-add-block="checklist">+ Checklist</button>
+                </div>
+              </div>
+              <div id="cmsBlocksList" style="display:grid; gap:12px;"></div>
+            </div>
+
+            <div class="form-status" id="cmsStatusBanner" role="status" aria-live="polite" hidden></div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn--primary btn--card" id="cmsSaveBtn">
+                <i data-lucide="save" class="icon icon--16"></i>
+                <span>Save Article</span>
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-bottom" style="margin-top: 0; border-top: 0; padding-top: 0;">
+      <span>&copy; 2026 Ibhan Interiors · CMS Publishing Studio</span>
+      <div class="footer-bottom__legal">
+        <a href="/index.html" style="color: var(--ib-platinum);">Website</a>
+        <a href="/blog.html" style="color: var(--ib-platinum);">View Blog</a>
+        <a href="/crm.html" style="color: var(--ib-platinum);">CRM Dashboard</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+  <script src="/js/site-config.js" defer></script>
+  <script src="/js/common.js" defer></script>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      let posts = [];
+      let statusFilter = 'all';
+      let currentBlocks = [];
+
+      const listEl = document.getElementById('cmsPostList');
+      const searchEl = document.getElementById('cmsSearch');
+      const blocksEl = document.getElementById('cmsBlocksList');
+      const bannerEl = document.getElementById('cmsStatusBanner');
+      const coverUrlEl = document.getElementById('cmsCoverUrl');
+      const coverPrevEl = document.getElementById('cmsCoverPreview');
+      const previewLinkEl = document.getElementById('cmsPreviewLink');
+
+      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+      function showBanner(msg, ok = true) {
+        bannerEl.hidden = false;
+        bannerEl.className = `form-status ${ok ? 'form-status--success' : 'form-status--error'}`;
+        bannerEl.textContent = msg;
+      }
+
+      async function uploadFile(file) {
+        const reader = new FileReader();
+        const b64 = await new Promise((resolve, reject) => {
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        const res = await fetch('/api/cms/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: file.name, mime_type: file.type, data_base64: b64 }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Upload failed');
+        return data.url;
+      }
+
+      function syncCoverPreview() {
+        const u = coverUrlEl.value.trim();
+        if (u) {
+          coverPrevEl.src = u;
+          coverPrevEl.hidden = false;
+        } else {
+          coverPrevEl.hidden = true;
+        }
+      }
+      coverUrlEl.addEventListener('input', syncCoverPreview);
+
+      document.getElementById('cmsCoverFile').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          showBanner('Uploading cover image...', true);
+          const url = await uploadFile(file);
+          coverUrlEl.value = url;
+          syncCoverPreview();
+          showBanner(`Cover uploaded: ${url}`, true);
+        } catch (err) {
+          showBanner(err.message || 'Cover upload failed', false);
+        }
+      });
+
+      function renderBlocks() {
+        if (!currentBlocks.length) {
+          blocksEl.innerHTML = '<p style="color: var(--ink-muted); font-size:0.875rem;">No content blocks yet. Add a text, image, video, climate tip, or checklist block above.</p>';
+          return;
+        }
+
+        blocksEl.innerHTML = currentBlocks.map((b, i) => {
+          const controls = `
+            <div style="display:flex; gap:4px;">
+              <button type="button" class="btn btn--outline btn--card" style="min-height:32px; padding:0 8px;" data-blk-up="${i}" ${i === 0 ? 'disabled' : ''}>↑</button>
+              <button type="button" class="btn btn--outline btn--card" style="min-height:32px; padding:0 8px;" data-blk-dn="${i}" ${i === currentBlocks.length - 1 ? 'disabled' : ''}>↓</button>
+              <button type="button" class="btn btn--outline btn--card" style="min-height:32px; padding:0 8px; color:var(--error);" data-blk-del="${i}">✕</button>
+            </div>
+          `;
+          let inner = '';
+          if (b.type === 'text') {
+            inner = `
+              <div class="field"><label>Section Heading</label><input type="text" data-blk-field="${i}:heading" value="${esc(b.heading)}" /></div>
+              <div class="field"><label>Paragraph Body</label><textarea data-blk-field="${i}:body">${esc(b.body)}</textarea></div>
+            `;
+          } else if (b.type === 'image') {
+            inner = `
+              <div class="cms-block-head">
+                <span style="font-size:0.8125rem; color:var(--ink-muted);">Upload JPG/PNG/WebP or paste image URL</span>
+                <label class="btn btn--outline btn--card" style="cursor:pointer; min-height:34px;">
+                  <span>Upload Image</span>
+                  <input type="file" accept="image/*" hidden data-blk-upload="${i}:image" />
+                </label>
+              </div>
+              <div class="form-row-2">
+                <div class="field"><label>Image URL</label><input type="text" data-blk-field="${i}:url" value="${esc(b.url)}" /></div>
+                <div class="field"><label>Caption</label><input type="text" data-blk-field="${i}:caption" value="${esc(b.caption)}" /></div>
+              </div>
+            `;
+          } else if (b.type === 'video') {
+            inner = `
+              <div class="cms-block-head">
+                <span style="font-size:0.8125rem; color:var(--ink-muted);">Upload MP4/WebM or paste YouTube / Vimeo URL</span>
+                <label class="btn btn--outline btn--card" style="cursor:pointer; min-height:34px;">
+                  <span>Upload Video</span>
+                  <input type="file" accept="video/mp4,video/webm" hidden data-blk-upload="${i}:video" />
+                </label>
+              </div>
+              <div class="form-row-2">
+                <div class="field"><label>Video / Embed URL</label><input type="text" data-blk-field="${i}:url" value="${esc(b.url)}" placeholder="/assets/uploads/... or https://youtube.com/watch?v=..." /></div>
+                <div class="field"><label>Caption</label><input type="text" data-blk-field="${i}:caption" value="${esc(b.caption)}" /></div>
+              </div>
+            `;
+          } else if (b.type === 'callout') {
+            inner = `
+              <div class="field"><label>Callout Title</label><input type="text" data-blk-field="${i}:title" value="${esc(b.title)}" /></div>
+              <div class="field"><label>Tip Body</label><textarea data-blk-field="${i}:body">${esc(b.body)}</textarea></div>
+            `;
+          } else if (b.type === 'checklist') {
+            inner = `
+              <div class="field"><label>Checklist Heading</label><input type="text" data-blk-field="${i}:heading" value="${esc(b.heading)}" /></div>
+              <div class="field"><label>Checklist Items (one per line)</label><textarea data-blk-field="${i}:items">${esc((b.items || []).join('\n'))}</textarea></div>
+            `;
+          }
+          return `
+            <div class="cms-block-card">
+              <div class="cms-block-head">
+                <strong style="font-size:0.75rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--ib-terracotta);">Block ${i + 1} · ${esc(b.type)}</strong>
+                ${controls}
+              </div>
+              ${inner}
+            </div>
+          `;
+        }).join('');
+
+        blocksEl.querySelectorAll('[data-blk-field]').forEach((inp) => {
+          inp.addEventListener('input', () => {
+            const [idxStr, field] = inp.dataset.blkField.split(':');
+            const idx = Number(idxStr);
+            if (field === 'items') {
+              currentBlocks[idx].items = inp.value.split('\n').map((s) => s.trim()).filter(Boolean);
+            } else {
+              currentBlocks[idx][field] = inp.value;
+            }
+          });
+        });
+
+        blocksEl.querySelectorAll('[data-blk-upload]').forEach((fileInp) => {
+          fileInp.addEventListener('change', async () => {
+            const file = fileInp.files?.[0];
+            if (!file) return;
+            const [idxStr] = fileInp.dataset.blkUpload.split(':');
+            const idx = Number(idxStr);
+            try {
+              showBanner(`Uploading ${file.name}...`, true);
+              const url = await uploadFile(file);
+              currentBlocks[idx].url = url;
+              renderBlocks();
+              showBanner(`Uploaded media: ${url}`, true);
+            } catch (err) {
+              showBanner(err.message || 'Upload failed', false);
+            }
+          });
+        });
+
+        blocksEl.querySelectorAll('[data-blk-up]').forEach((btn) => btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.blkUp);
+          if (i > 0) {
+            [currentBlocks[i - 1], currentBlocks[i]] = [currentBlocks[i], currentBlocks[i - 1]];
+            renderBlocks();
+          }
+        }));
+        blocksEl.querySelectorAll('[data-blk-dn]').forEach((btn) => btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.blkDn);
+          if (i < currentBlocks.length - 1) {
+            [currentBlocks[i + 1], currentBlocks[i]] = [currentBlocks[i], currentBlocks[i + 1]];
+            renderBlocks();
+          }
+        }));
+        blocksEl.querySelectorAll('[data-blk-del]').forEach((btn) => btn.addEventListener('click', () => {
+          currentBlocks.splice(Number(btn.dataset.blkDel), 1);
+          renderBlocks();
+        }));
+      }
+
+      document.querySelectorAll('[data-add-block]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const t = btn.dataset.addBlock;
+          if (t === 'text') currentBlocks.push({ type: 'text', heading: 'New Section Heading', body: '' });
+          else if (t === 'image') currentBlocks.push({ type: 'image', url: '', caption: '' });
+          else if (t === 'video') currentBlocks.push({ type: 'video', url: '', caption: '' });
+          else if (t === 'callout') currentBlocks.push({ type: 'callout', title: 'Climate & Planning Tip', body: '' });
+          else if (t === 'checklist') currentBlocks.push({ type: 'checklist', heading: 'Key Checklist', items: ['Item 1', 'Item 2'] });
+          renderBlocks();
+        });
+      });
+
+      function loadIntoEditor(post) {
+        const isNew = !post || !post.id;
+        document.getElementById('cmsId').value = isNew ? '' : String(post.id);
+        document.getElementById('cmsEditorMode').textContent = isNew ? 'New Draft Article' : `Editing Post #${post.id}`;
+        document.getElementById('cmsEditorTitle').textContent = isNew ? 'Create New Guide' : post.title;
+        document.getElementById('cmsTitle').value = post?.title || '';
+        document.getElementById('cmsSlug').value = post?.slug || '';
+        document.getElementById('cmsSubtitle').value = post?.subtitle || '';
+        document.getElementById('cmsCategory').value = post?.category || 'Budget & Planning';
+        document.getElementById('cmsStatus').value = post?.status || 'published';
+        document.getElementById('cmsReadTime').value = post?.read_time || '4 min read';
+        document.getElementById('cmsDate').value = post?.published || new Date().toISOString().slice(0, 10);
+        document.getElementById('cmsTags').value = (post?.tags || []).join(', ');
+        document.getElementById('cmsExcerpt').value = post?.excerpt || '';
+        coverUrlEl.value = post?.cover_image || '';
+        document.getElementById('cmsCoverCaption').value = post?.cover_caption || '';
+        syncCoverPreview();
+        previewLinkEl.href = post?.slug ? `/blog.html?post=${encodeURIComponent(post.slug)}` : '/blog.html';
+        currentBlocks = JSON.parse(JSON.stringify(post?.blocks || [{ type: 'text', heading: 'Overview', body: '' }]));
+        renderBlocks();
+        renderPostList();
+      }
+
+      function renderPostList() {
+        const activeId = document.getElementById('cmsId').value;
+        const q = searchEl.value.trim().toLowerCase();
+        const filtered = posts.filter((p) => {
+          const stOk = statusFilter === 'all' || p.status === statusFilter;
+          const qOk = !q || `${p.title} ${p.category} ${p.slug}`.toLowerCase().includes(q);
+          return stOk && qOk;
+        });
+        listEl.innerHTML = filtered.map((p) => `
+          <button type="button" class="cms-post-btn${String(p.id) === activeId ? ' is-active' : ''}" data-select-post="${p.id}">
+            <strong style="font-size:0.875rem;">${esc(p.title)}</strong>
+            <span style="font-size:0.75rem; opacity:0.82;">${esc(p.status.toUpperCase())} · ${esc(p.category)}</span>
+          </button>
+        `).join('') || '<p style="font-size:0.875rem; color:var(--ink-muted);">No matching posts.</p>';
+
+        listEl.querySelectorAll('[data-select-post]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const p = posts.find((x) => String(x.id) === btn.dataset.selectPost);
+            if (p) loadIntoEditor(p);
+          });
+        });
+      }
+
+      async function fetchPosts(selectId = null) {
+        const res = await fetch('/api/cms/posts?status=all', { cache: 'no-store' });
+        const data = await res.json();
+        posts = data.posts || [];
+        if (selectId) {
+          const target = posts.find((p) => String(p.id) === String(selectId));
+          if (target) return loadIntoEditor(target);
+        }
+        if (posts.length && !document.getElementById('cmsId').value) {
+          loadIntoEditor(posts[0]);
+        } else {
+          renderPostList();
+        }
+      }
+
+      document.querySelectorAll('[data-cms-status]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          statusFilter = btn.dataset.cmsStatus;
+          document.querySelectorAll('[data-cms-status]').forEach((b) => b.classList.toggle('is-active', b === btn));
+          renderPostList();
+        });
+      });
+      searchEl.addEventListener('input', renderPostList);
+
+      document.getElementById('cmsNewBtn').addEventListener('click', () => {
+        loadIntoEditor({ status: 'draft', published: new Date().toISOString().slice(0, 10), blocks: [{ type: 'text', heading: '1. Overview', body: '' }] });
+      });
+
+      document.getElementById('cmsForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('cmsId').value;
+        const payload = {
+          title: document.getElementById('cmsTitle').value.trim(),
+          slug: document.getElementById('cmsSlug').value.trim(),
+          subtitle: document.getElementById('cmsSubtitle').value.trim(),
+          category: document.getElementById('cmsCategory').value,
+          status: document.getElementById('cmsStatus').value,
+          read_time: document.getElementById('cmsReadTime').value.trim(),
+          published_at: document.getElementById('cmsDate').value,
+          tags: document.getElementById('cmsTags').value.split(',').map((s) => s.trim()).filter(Boolean),
+          excerpt: document.getElementById('cmsExcerpt').value.trim(),
+          cover_image: coverUrlEl.value.trim(),
+          cover_caption: document.getElementById('cmsCoverCaption').value.trim(),
+          blocks: currentBlocks,
+        };
+        try {
+          const res = await fetch(id ? `/api/cms/posts/${id}` : '/api/cms/posts', {
+            method: id ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Could not save article');
+          showBanner(`Saved "${data.post.title}" (${data.post.status}).`, true);
+          await fetchPosts(data.post.id);
+        } catch (err) {
+          showBanner(err.message || 'Save failed', false);
+        }
+      });
+
+      document.getElementById('cmsDeleteBtn').addEventListener('click', async () => {
+        const id = document.getElementById('cmsId').value;
+        if (!id) return;
+        const res = await fetch(`/api/cms/posts/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          showBanner('Article deleted.', true);
+          document.getElementById('cmsId').value = '';
+          await fetchPosts();
+        }
+      });
+
+      fetchPosts();
+    });
+  </script>
+</body>
+</html>

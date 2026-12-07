@@ -1,0 +1,24 @@
+# Unrelated workspace files
+/villa-site/
+/build_book.py
+/Interview_Ready_Magazine_Edition.pdf
+/source.txt
+
+# Intermediate media & build artifacts
+/assets_src/
+/build/
+/raw/
+
+# Runtime database, notifications, and QA outputs
+/data/
+/site/assets/uploads/*
+!/site/assets/uploads/.gitkeep
+
+# Internal QA harness (not for public repo)
+/tools/qa_browser.mjs
+
+# Python / OS caches
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db

@@ -1,0 +1,122 @@
+{
+  "brand": "Ibhan Interiors",
+  "studio": "Ibhan Interiors",
+  "portfolio": [
+    {
+      "id": "godrej-se7en-joka-3bhk",
+      "slug": "godrej-se7en-joka-3bhk",
+      "title": "3-BHK Residential Apartment: Interior Concept & Plan",
+      "location": "Behala, Joka & Amtala",
+      "typology": "3-BHK Apartment (~1,380 sq ft Carpet Area)",
+      "status": "Independent Concept Study",
+      "is_concept": true,
+      "summary": "See how calm zoning, moisture-safe BWP kitchens, breathable cane wardrobes, and warm lighting turn an urban apartment into a lasting family home.",
+      "url": "/portfolio/godrej-se7en-joka-3bhk.html",
+      "cover_image": "/assets/stills/01_living_dining.webp",
+      "highlights": [
+        "Fluted teak wall unit hiding the bedroom passage door",
+        "Parallel BWP plywood modular kitchen with white quartz counter",
+        "Quiet study corner and guest daybed inside the third bedroom"
+      ]
+    },
+    {
+      "id": "south-zone-3bhk-scope",
+      "slug": "south-zone-3bhk-scope",
+      "title": "2-BHK & 3-BHK Complete Home Delivery Guide",
+      "location": "Behala, Tollygunge & Lake Gardens",
+      "typology": "Full Home Planning & Turnkey Delivery",
+      "status": "Delivery Standard",
+      "is_concept": true,
+      "summary": "How Ibhan Interiors turns floor plans into clear itemized BOQs, honest timelines, and single-point site quality checks through handover.",
+      "url": "/#practice",
+      "cover_image": "/assets/stills/03_kitchen.webp",
+      "highlights": [
+        "Boiling-water-proof (BWP) ply specification for humid kitchens",
+        "Hettich and Hafele soft-close fittings with clear model numbers",
+        "Milestone quality checks and weekly progress updates through handover"
+      ]
+    }
+  ],
+  "blog": [
+    {
+      "id": "3bhk-interior-cost-guide",
+      "slug": "3bhk-interior-cost-guide",
+      "title": "What affects the cost of a 3-BHK home interior?",
+      "category": "Budget & Planning",
+      "read_time": "5 min read",
+      "published": "2026-12-01",
+      "excerpt": "Clear, honest answers on carpet area vs super built-up area, moisture-proof plywood, realistic budgets, and avoiding surprises.",
+      "tags": ["3 BHK Interior Cost", "BOQ Planning", "Homeowner Guide"],
+      "sections": [
+        {
+          "heading": "1. Carpet Area vs Super Built-Up Area",
+          "body": "Most apartment brochures quote 1,450 to 1,750 sq ft Super Built-Up Area, while your actual carpet area inside the walls is around 1,050 to 1,350 sq ft. Always ask for an itemized Bill of Quantities (BOQ) measured on actual wall, wardrobe, and kitchen sq ft rather than flat package guesses."
+        },
+        {
+          "heading": "2. Modular Factory Finish vs Custom On-Site Woodwork",
+          "body": "Factory-finished modular kitchens and wardrobes give clean PUR edge-banding and predictable schedules. Custom on-site woodwork still shines for bespoke TV walls, uneven concrete beams, and mandir niches. Combining both keeps cost fair and durability high."
+        },
+        {
+          "heading": "3. Plywood Grade & Hardware Brands Protect Your Peace of Mind",
+          "body": "Monsoon humidity swells cheap particle board around sinks and balcony doors within two seasons. Specifying BWP (Boiling Water Proof) plywood in kitchens and bathrooms alongside genuine Hettich or Hafele channels adds roughly 10% upfront and prevents sagging shutters later."
+        },
+        {
+          "heading": "4. Realistic 3-BHK Budget Ranges",
+          "body": "Essential woodwork (parallel or L-shaped modular kitchen, three wardrobes, TV console, basic gypsum false ceiling, and painting) usually starts around ₹7.5L to ₹11L. Mid-to-premium full-home interiors with teak veneer, quartz counters, concealed profile lighting, and end-to-end delivery range between ₹12L and ₹20L+ depending on finishes."
+        },
+        {
+          "heading": "5. Confirm Full Ownership Before Booking",
+          "body": "Before paying a booking fee, make sure one accountable partner owns your budget, schedule, and handover standards. At Ibhan Interiors, you choose upfront between Home Blueprint & BOQ or End-to-End Home Delivery."
+        }
+      ]
+    },
+    {
+      "id": "apartment-handover-checklist",
+      "slug": "apartment-handover-checklist",
+      "title": "6 Checks Before Starting Interiors in a Newly Handed-Over Flat",
+      "category": "Handover Prep",
+      "read_time": "4 min read",
+      "published": "2026-11-18",
+      "excerpt": "Check bathroom tile slopes, AC drain lines, 16A kitchen points, and wall straightness before woodwork material enters your home.",
+      "tags": ["Flat Handover", "Site Inspection", "Apartment Prep"],
+      "sections": [
+        {
+          "heading": "1. Test Bathroom Slopes & Concealed Piping",
+          "body": "Run every tap and shower for ten minutes before bringing in plywood. Fixing a backward tile slope or damp wall joint after vanities are fitted costs twice as much and delays move-in."
+        },
+        {
+          "heading": "2. Check Kitchen 16A Points & Chimney Ducting",
+          "body": "Confirm exact electrical points for your hob ignition, chimney, microwave, fridge, and water purifier before locking kitchen cabinet heights."
+        },
+        {
+          "heading": "3. Measure Wall Plumbness & Beam Drops",
+          "body": "Ceiling-height wardrobes look crisp only when scribing strips account for slanted walls and concrete beams. A laser measurement on Day 1 avoids gaps."
+        }
+      ]
+    },
+    {
+      "id": "bwp-plywood-modular-kitchen",
+      "slug": "bwp-plywood-modular-kitchen",
+      "title": "BWP Plywood vs HDHMR & Particle Board for Humid Kitchens",
+      "category": "Materials & Finishes",
+      "read_time": "4 min read",
+      "published": "2026-11-05",
+      "excerpt": "How coastal humidity affects under-sink cabinets, shutters, and tall pantry carcasses, and where IS:710 BWP marine ply pays off.",
+      "tags": ["BWP Plywood", "Modular Kitchen", "Material Guide"],
+      "sections": [
+        {
+          "heading": "1. Why Particle Board Fails Near Wet Kitchen Sinks",
+          "body": "High humidity and hairline trap leaks quickly swell particle board around dishwashers and wet counters, loosening hinge screws within 18 to 24 months."
+        },
+        {
+          "heading": "2. Where IS:710 BWP Marine Ply Pays for Itself",
+          "body": "Use calibrated IS:710 boiling-water-proof (BWP) plywood for wet base cabinets and bathroom vanities, paired with HDHMR shutters only on dry upper wall units."
+        },
+        {
+          "heading": "3. Hardware & Edge-Banding Standards",
+          "body": "Always specify 2mm PVC edge-banding on exposed carcass edges and stainless-steel cutlery baskets with genuine Hettich or Hafele soft-close hinges."
+        }
+      ]
+    }
+  ]
+}

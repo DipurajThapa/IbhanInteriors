@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Studio CRM, Funnel Analytics &amp; Content Editor · Ibhan Interiors</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0E1F3D" />
+  <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/assets/brand/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261207i" />
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <a class="brand" href="/index.html#top"><img class="brand__logo" src="/assets/brand/header-logo-light-bg.svg" alt="Ibhan Interiors" /></a>
+    <nav class="nav-capsule" aria-label="Primary navigation">
+      <a class="nav-capsule__link" href="/index.html#top">Website</a>
+      <a class="nav-capsule__link" href="/services.html">Services</a>
+      <a class="nav-capsule__link" href="/blog.html">Blog</a>
+      <a class="nav-capsule__link" href="/cms.html">Blog CMS</a>
+      <a class="nav-capsule__link is-active" href="/crm.html">CRM</a>
+    </nav>
+    <div class="topbar__actions">
+      <button type="button" class="btn btn--outline" id="refreshCrmBtn">
+        <i data-lucide="refresh-cw" class="icon icon--16"></i>
+        <span>Refresh</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero">
+      <div class="container">
+        <p class="eyebrow">Single Pipeline · Manual Personal Follow-Up</p>
+        <h1>Ibhan Interiors Lead CRM &amp; Source Attribution</h1>
+        <p class="section-head__lede" style="margin-top: 8px;">Pipeline: <strong>New → Contacted → Consultation → Proposal → Won / Lost</strong>. WhatsApp clicks are tracked separately from confirmed enquiries.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container" style="display: grid; gap: 32px;">
+        <!-- Funnel KPI Ledger -->
+        <div class="ledger" id="kpiLedger" style="margin-bottom: 0;">
+          <div class="ledger__cell"><span class="ledger__label">CTA Clicks</span><span class="ledger__val" id="kpiCta">0</span></div>
+          <div class="ledger__cell"><span class="ledger__label">Confirmed Enquiries</span><span class="ledger__val" id="kpiEnq">0</span></div>
+          <div class="ledger__cell"><span class="ledger__label">WhatsApp Clicks (Sep.)</span><span class="ledger__val" id="kpiWa">0</span></div>
+          <div class="ledger__cell"><span class="ledger__label">Consultations Booked</span><span class="ledger__val" id="kpiCons">0</span></div>
+          <div class="ledger__cell"><span class="ledger__label">Proposals Sent</span><span class="ledger__val" id="kpiProp">0</span></div>
+          <div class="ledger__cell"><span class="ledger__label">Open Pipeline</span><span class="ledger__val" id="kpiOpen">0</span></div>
+        </div>
+
+        <!-- Lead Filters + Pipeline Table -->
+        <div>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+            <h2>Enquiries Pipeline</h2>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+              <select id="filterStage" aria-label="Filter by stage" style="min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line);">
+                <option value="">All Stages</option>
+                <option value="New">New</option>
+                <option value="Contacted">Contacted</option>
+                <option value="Consultation">Consultation</option>
+                <option value="Proposal">Proposal</option>
+                <option value="Won">Won</option>
+                <option value="Lost">Lost</option>
+              </select>
+              <input id="filterQuery" type="search" placeholder="Search name or location..." style="min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line);" />
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID &amp; Tag</th>
+                  <th>Contact</th>
+                  <th>Location &amp; Brief</th>
+                  <th>Source</th>
+                  <th>Stage &amp; Follow-Up</th>
+                  <th>Notes &amp; Save</th>
+                </tr>
+              </thead>
+              <tbody id="leadsTableBody">
+                <tr><td colspan="6">Loading leads...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Source Attribution Table -->
+        <div>
+          <h2 style="margin-bottom: 12px;">Source Attribution (Search, Instagram, Referrals, Direct)</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Source Channel</th>
+                  <th>CTA Clicks</th>
+                  <th>Confirmed Enquiries</th>
+                  <th>WhatsApp Clicks (Separate)</th>
+                  <th>Consultations</th>
+                  <th>Proposals</th>
+                  <th>Won</th>
+                </tr>
+              </thead>
+              <tbody id="sourceTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Owner Notifications Log -->
+        <div>
+          <h2 style="margin-bottom: 12px;">Owner Email / Spool Notifications</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Notif #</th>
+                  <th>Lead #</th>
+                  <th>Recipient</th>
+                  <th>Subject</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="notifTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Editable Portfolio & Blog Content Manager -->
+        <div class="contact-card">
+          <p class="eyebrow">Editable Portfolio &amp; Blog Store (site/data/content.json)</p>
+          <h2 style="margin-bottom: 10px;">Edit Portfolio &amp; Blog Entries</h2>
+          <p style="color: var(--ink-muted); margin-bottom: 12px;">Edit the JSON below and save to update the homepage portfolio cards, blog index, and article reader immediately.</p>
+          <textarea id="contentJsonEditor" style="width: 100%; min-height: 240px; font-family: monospace; font-size: 0.8125rem; padding: 12px; border-radius: 10px; border: 1px solid var(--line);"></textarea>
+          <div class="form-actions" style="margin-top: 12px;">
+            <button type="button" class="btn btn--primary" id="saveContentBtn">Save Portfolio &amp; Blog JSON</button>
+            <span id="contentSaveMsg" style="font-size: 0.875rem; color: var(--success);"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+  <script src="/js/site-config.js" defer></script>
+  <script src="/js/common.js" defer></script>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      const API = (window.IBHAN_CONFIG && window.IBHAN_CONFIG.apiBase) || '/api';
+      const STAGES = ['New', 'Contacted', 'Consultation', 'Proposal', 'Won', 'Lost'];
+
+      async function loadAll() {
+        const stg = document.getElementById('filterStage').value;
+        const q = document.getElementById('filterQuery').value.trim();
+        const params = new URLSearchParams();
+        if (stg) params.set('stage', stg);
+        if (q) params.set('q', q);
+
+        const [leadsRes, analyticsRes, contentRes] = await Promise.all([
+          fetch(`${API}/crm/leads?${params.toString()}`, { cache: 'no-store' }),
+          fetch(`${API}/crm/analytics`, { cache: 'no-store' }),
+          fetch(`${API}/content`, { cache: 'no-store' }),
+        ]);
+
+        const leadsData = await leadsRes.json();
+        const analytics = await analyticsRes.json();
+        const content = await contentRes.json();
+
+        const t = analytics.totals || {};
+        const s = analytics.stages || {};
+        document.getElementById('kpiCta').textContent = t.cta_clicks || 0;
+        document.getElementById('kpiEnq').textContent = t.enquiries_saved || 0;
+        document.getElementById('kpiWa').textContent = t.whatsapp_clicks || 0;
+        document.getElementById('kpiCons').textContent = t.consultations_booked || 0;
+        document.getElementById('kpiProp').textContent = t.proposals_sent || 0;
+        const openCount = (s.New || 0) + (s.Contacted || 0) + (s.Consultation || 0) + (s.Proposal || 0);
+        document.getElementById('kpiOpen').textContent = openCount;
+
+        const tbody = document.getElementById('leadsTableBody');
+        const leads = leadsData.leads || [];
+        if (!leads.length) {
+          tbody.innerHTML = '<tr><td colspan="6">No matching enquiries yet.</td></tr>';
+        } else {
+          tbody.innerHTML = leads.map((l) => `
+            <tr data-lead-row="${l.id}">
+              <td><strong>#${l.id}</strong><br><span class="tag-pill">${l.audience_tag}</span></td>
+              <td><strong>${l.contact_name}</strong><br>${l.contact_phone || ''}<br>${l.contact_email || ''}</td>
+              <td><strong>${l.project_location}</strong><br>${l.brief}<br><small style="color:var(--ink-muted)">Budget: ${l.budget_range || '-'} | Start: ${l.target_start_date || '-'}</small></td>
+              <td><strong>${l.source_channel}</strong><br><small>${l.landing_page || '/'}</small><br><small>${l.utm_campaign || l.cta_source || ''}</small></td>
+              <td>
+                <select data-lead-stage style="min-height:44px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);margin-bottom:6px;width:100%;">
+                  ${STAGES.map((st) => `<option value="${st}" ${st === l.stage ? 'selected' : ''}>${st}</option>`).join('')}
+                </select>
+                <input type="date" data-lead-followup value="${l.next_followup_date || ''}" style="min-height:44px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);width:100%;" aria-label="Next follow-up date for lead ${l.id}" />
+              </td>
+              <td>
+                <textarea data-lead-notes rows="2" style="width:100%;min-height:56px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);margin-bottom:6px;" placeholder="Follow-up notes...">${l.notes || ''}</textarea>
+                <button type="button" class="btn btn--primary" data-save-lead="${l.id}" style="min-height:44px;padding:8px 14px;">Save</button>
+              </td>
+            </tr>
+          `).join('');
+
+          tbody.querySelectorAll('[data-save-lead]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const id = btn.dataset.saveLead;
+              const row = btn.closest('tr');
+              const payload = {
+                stage: row.querySelector('[data-lead-stage]').value,
+                next_followup_date: row.querySelector('[data-lead-followup]').value,
+                notes: row.querySelector('[data-lead-notes]').value,
+              };
+              btn.textContent = 'Saving...';
+              await fetch(`${API}/crm/leads/${id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+              });
+              await loadAll();
+            });
+          });
+        }
+
+        const srcBody = document.getElementById('sourceTableBody');
+        srcBody.innerHTML = (analytics.by_source || []).map((r) => `
+          <tr>
+            <td><strong>${r.source}</strong></td>
+            <td>${r.cta_clicks}</td>
+            <td>${r.enquiries_saved}</td>
+            <td>${r.whatsapp_clicks}</td>
+            <td>${r.consultations}</td>
+            <td>${r.proposals}</td>
+            <td>${r.won}</td>
+          </tr>
+        `).join('') || '<tr><td colspan="7">No events recorded yet.</td></tr>';
+
+        const notifBody = document.getElementById('notifTableBody');
+        notifBody.innerHTML = (leadsData.notifications || []).map((n) => `
+          <tr>
+            <td>#${n.id}</td>
+            <td>#${n.enquiry_id}</td>
+            <td>${n.recipient}</td>
+            <td>${n.subject}</td>
+            <td>${n.channel} (${n.status})</td>
+          </tr>
+        `).join('') || '<tr><td colspan="5">No notifications yet.</td></tr>';
+
+        const editor = document.getElementById('contentJsonEditor');
+        if (editor && !editor.dataset.dirty) {
+          editor.value = JSON.stringify(content, null, 2);
+        }
+      }
+
+      document.getElementById('contentJsonEditor')?.addEventListener('input', (e) => {
+        e.target.dataset.dirty = '1';
+      });
+      document.getElementById('saveContentBtn')?.addEventListener('click', async () => {
+        const editor = document.getElementById('contentJsonEditor');
+        const msg = document.getElementById('contentSaveMsg');
+        try {
+          const parsed = JSON.parse(editor.value);
+          const res = await fetch(`${API}/content`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(parsed),
+          });
+          if (res.ok) {
+            delete editor.dataset.dirty;
+            msg.textContent = 'Saved content.json';
+          }
+        } catch (err) {
+          msg.textContent = 'Invalid JSON: ' + err.message;
+        }
+      });
+
+      document.getElementById('filterStage').addEventListener('change', loadAll);
+      document.getElementById('filterQuery').addEventListener('input', loadAll);
+      document.getElementById('refreshCrmBtn').addEventListener('click', loadAll);
+      loadAll();
+    });
+  </script>
+</body>
+</html>
