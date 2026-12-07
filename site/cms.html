@@ -247,7 +247,7 @@
                     <option value="scheduled">Scheduled (Auto-Send When Due)</option>
                   </select>
                 </div>
-                <div class="field"><label for="nlScheduleAt">Scheduled Date &amp; Time (UTC ISO)</label><input id="nlScheduleAt" type="text" placeholder="2026-12-15T09:00:00+00:00" /></div>
+                <div class="field"><label for="nlScheduleAt">Scheduled Date &amp; Time (Local)</label><input id="nlScheduleAt" type="datetime-local" /></div>
               </div>
 
               <div class="form-status" id="nlStatusBanner" role="status" aria-live="polite" hidden></div>
@@ -496,6 +496,26 @@
         });
       });
 
+      let blogDirty = false;
+      let nlDirty = false;
+      let activeSubscribersCount = 0;
+
+      async function apiJson(url, options = {}) {
+        const res = await fetch(url, { cache: 'no-store', ...options });
+        if (res.status === 401) {
+          window.location.reload();
+          throw new Error('Session expired. Please sign in again.');
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || `Request failed (${res.status})`);
+        }
+        return data;
+      }
+
+      document.getElementById('cmsForm').addEventListener('input', () => { blogDirty = true; });
+      document.getElementById('nlForm').addEventListener('input', () => { nlDirty = true; });
+
       function loadIntoEditor(post) {
         const isNew = !post || !post.id;
         document.getElementById('cmsId').value = isNew ? '' : String(post.id);
@@ -513,10 +533,16 @@
         coverUrlEl.value = post?.cover_image || '';
         document.getElementById('cmsCoverCaption').value = post?.cover_caption || '';
         syncCoverPreview();
-        previewLinkEl.href = post?.slug ? `/blog.html?post=${encodeURIComponent(post.slug)}` : '/blog.html';
+        const isDraft = (post?.status || 'draft') === 'draft';
+        previewLinkEl.href = post?.slug
+          ? `/blog.html?post=${encodeURIComponent(post.slug)}${isDraft ? '&preview=1' : ''}`
+          : '/blog.html';
+        const prevSpan = previewLinkEl.querySelector('span');
+        if (prevSpan) prevSpan.textContent = post?.slug ? (isDraft ? 'Preview Draft' : 'View Live') : 'View Blog';
         currentBlocks = JSON.parse(JSON.stringify(post?.blocks || [{ type: 'text', heading: 'Overview', body: '' }]));
         renderBlocks();
         renderPostList();
+        blogDirty = false;
       }
 
       function renderPostList() {
@@ -536,6 +562,7 @@
 
         listEl.querySelectorAll('[data-select-post]').forEach((btn) => {
           btn.addEventListener('click', () => {
+            if (blogDirty && !window.confirm('Discard unsaved article changes?')) return;
             const p = posts.find((x) => String(x.id) === btn.dataset.selectPost);
             if (p) loadIntoEditor(p);
           });
@@ -543,8 +570,7 @@
       }
 
       async function fetchPosts(selectId = null) {
-        const res = await fetch('/api/cms/posts?status=all', { cache: 'no-store' });
-        const data = await res.json();
+        const data = await apiJson('/api/cms/posts?status=all');
         posts = data.posts || [];
         if (selectId) {
           const target = posts.find((p) => String(p.id) === String(selectId));
@@ -567,11 +593,14 @@
       searchEl.addEventListener('input', renderPostList);
 
       document.getElementById('cmsNewBtn').addEventListener('click', () => {
+        if (blogDirty && !window.confirm('Discard unsaved article changes?')) return;
         loadIntoEditor({ status: 'draft', published: new Date().toISOString().slice(0, 10), blocks: [{ type: 'text', heading: '1. Overview', body: '' }] });
       });
 
       document.getElementById('cmsForm').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const saveBtn = document.getElementById('cmsSaveBtn');
+        if (saveBtn.disabled) return;
         const id = document.getElementById('cmsId').value;
         const payload = {
           title: document.getElementById('cmsTitle').value.trim(),
@@ -587,34 +616,52 @@
           cover_caption: document.getElementById('cmsCoverCaption').value.trim(),
           blocks: currentBlocks,
         };
+        saveBtn.disabled = true;
+        const origLabel = saveBtn.querySelector('span')?.textContent || 'Save Article';
+        if (saveBtn.querySelector('span')) saveBtn.querySelector('span').textContent = 'Saving...';
+        let savedPost = null;
         try {
-          const res = await fetch(id ? `/api/cms/posts/${id}` : '/api/cms/posts', {
+          const data = await apiJson(id ? `/api/cms/posts/${id}` : '/api/cms/posts', {
             method: id ? 'PUT' : 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
           });
-          const data = await res.json();
-          if (!res.ok || !data.ok) throw new Error(data.error || 'Could not save article');
-          showBanner(`Saved "${data.post.title}" (${data.post.status}).`, true);
-          await fetchPosts(data.post.id);
+          savedPost = data.post;
+          blogDirty = false;
+          showBanner(`Saved "${savedPost.title}" (${savedPost.status}).`, true);
         } catch (err) {
           showBanner(err.message || 'Save failed', false);
+          saveBtn.disabled = false;
+          if (saveBtn.querySelector('span')) saveBtn.querySelector('span').textContent = origLabel;
+          return;
+        }
+        try {
+          await fetchPosts(savedPost.id);
+        } catch (err) {
+          showBanner(`Saved "${savedPost.title}", but list refresh failed: ${err.message}`, false);
+        } finally {
+          saveBtn.disabled = false;
+          if (saveBtn.querySelector('span')) saveBtn.querySelector('span').textContent = origLabel;
         }
       });
 
       document.getElementById('cmsDeleteBtn').addEventListener('click', async () => {
         const id = document.getElementById('cmsId').value;
-        if (!id) return;
-        const res = await fetch(`/api/cms/posts/${id}`, { method: 'DELETE' });
-        const data = await res.json();
-        if (res.ok && data.ok) {
+        if (!id) { showBanner('Select a saved article to delete.', false); return; }
+        if (!window.confirm('Permanently delete this article?')) return;
+        try {
+          await apiJson(`/api/cms/posts/${id}`, { method: 'DELETE' });
           showBanner('Article deleted.', true);
           document.getElementById('cmsId').value = '';
+          blogDirty = false;
           await fetchPosts();
+          if (!posts.length) loadIntoEditor(null);
+        } catch (err) {
+          showBanner(err.message || 'Delete failed.', false);
         }
       });
 
-      fetchPosts();
+      fetchPosts().catch((err) => showBanner(err.message || 'Failed to load posts.', false));
 
       // --- Monthly Newsletter CMS Studio ---
       let nlCampaigns = [];
@@ -626,6 +673,21 @@
         nlBannerEl.hidden = false;
         nlBannerEl.className = `form-status ${ok ? 'form-status--success' : 'form-status--error'}`;
         nlBannerEl.textContent = msg;
+      }
+
+      function isoToLocalDatetime(isoStr) {
+        if (!isoStr) return '';
+        const d = new Date(isoStr);
+        if (Number.isNaN(d.getTime())) return '';
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      function localDatetimeToUtcIso(val) {
+        if (!val) return '';
+        const d = new Date(val);
+        if (Number.isNaN(d.getTime())) return null;
+        return d.toISOString().replace(/\.\d{3}Z$/, '+00:00');
       }
 
       function renderNlPostChecklist(selectedIds = []) {
@@ -650,10 +712,14 @@
         document.getElementById('nlIntro').value = c?.intro_text || '';
         document.getElementById('nlCtaLabel').value = c?.cta_label || 'Book Floor-Plan Review';
         document.getElementById('nlCtaUrl').value = c?.cta_url || 'https://ibhaninteriors.com/#contact';
-        document.getElementById('nlStatus').value = (c?.status === 'scheduled') ? 'scheduled' : 'draft';
-        document.getElementById('nlScheduleAt').value = c?.scheduled_for || '';
+        const statusSel = document.getElementById('nlStatus');
+        const processed = ['sent', 'spooled', 'partial'].includes(c?.status);
+        statusSel.value = (c?.status === 'scheduled') ? 'scheduled' : 'draft';
+        statusSel.disabled = processed;
+        document.getElementById('nlScheduleAt').value = isoToLocalDatetime(c?.scheduled_for || '');
         renderNlPostChecklist(c?.featured_post_ids || []);
         renderNlCampaignList();
+        nlDirty = false;
       }
 
       function renderNlCampaignList() {
@@ -666,6 +732,7 @@
         `).join('') || '<p style="font-size:0.875rem; color:var(--ink-muted);">No newsletter issues yet. Click "Auto-Draft This Month".</p>';
         nlListEl.querySelectorAll('[data-select-nl]').forEach((btn) => {
           btn.addEventListener('click', () => {
+            if (nlDirty && !window.confirm('Discard unsaved newsletter changes?')) return;
             const c = nlCampaigns.find((x) => String(x.id) === btn.dataset.selectNl);
             if (c) loadNlIntoEditor(c);
           });
@@ -673,12 +740,11 @@
       }
 
       async function fetchNewsletters(selectId = null) {
-        const res = await fetch('/api/cms/newsletters', { cache: 'no-store' });
-        if (res.status === 401) { window.location.reload(); return; }
-        const data = await res.json();
+        const data = await apiJson('/api/cms/newsletters');
         nlCampaigns = data.campaigns || [];
         const st = data.stats || {};
-        document.getElementById('nlStatSubs').textContent = st.active_subscribers ?? 0;
+        activeSubscribersCount = st.active_subscribers ?? 0;
+        document.getElementById('nlStatSubs').textContent = activeSubscribersCount;
         document.getElementById('nlStatTotal').textContent = st.total_campaigns ?? 0;
         document.getElementById('nlStatSched').textContent = st.scheduled_campaigns ?? 0;
         document.getElementById('nlStatSent').textContent = st.sent_campaigns ?? 0;
@@ -710,37 +776,53 @@
 
       document.getElementById('nlAutoToggle').addEventListener('change', async (e) => {
         const nextEnabled = e.target.checked;
-        await fetch('/api/crm/automation/rules/monthly_newsletter_digest', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ is_enabled: nextEnabled }),
-        });
-        showNlBanner(`Monthly newsletter automation ${nextEnabled ? 'enabled' : 'paused'}.`, true);
+        try {
+          await apiJson('/api/crm/automation/rules/monthly_newsletter_digest', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ is_enabled: nextEnabled }),
+          });
+          showNlBanner(`Monthly newsletter automation ${nextEnabled ? 'enabled' : 'paused'}.`, true);
+        } catch (err) {
+          e.target.checked = !nextEnabled;
+          showNlBanner(err.message || 'Could not update automation setting.', false);
+        }
       });
 
       document.getElementById('nlAutoDraftBtn').addEventListener('click', async () => {
         const month = document.getElementById('nlMonth').value || new Date().toISOString().slice(0, 7);
-        const res = await fetch('/api/cms/newsletters/auto-draft', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ issue_month: month }),
-        });
-        const data = await res.json();
-        if (res.ok && data.ok) {
-          showNlBanner(`Auto-drafted "${data.campaign.title}" with latest published articles.`, true);
+        try {
+          const data = await apiJson('/api/cms/newsletters/auto-draft', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ issue_month: month }),
+          });
+          showNlBanner(
+            data.reused
+              ? `Opened existing issue for ${month}: "${data.campaign.title}".`
+              : `Auto-drafted "${data.campaign.title}" with latest published articles.`,
+            true
+          );
           await fetchNewsletters(data.campaign.id);
-        } else {
-          showNlBanner(data.error || 'Could not auto-draft issue.', false);
+        } catch (err) {
+          showNlBanner(err.message || 'Could not auto-draft issue.', false);
         }
       });
 
       document.getElementById('nlNewBtn').addEventListener('click', () => {
+        if (nlDirty && !window.confirm('Discard unsaved newsletter changes?')) return;
         loadNlIntoEditor({ issue_month: new Date().toISOString().slice(0, 7), status: 'draft', featured_post_ids: [] });
       });
 
       document.getElementById('nlForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('nlId').value;
+        const rawSched = document.getElementById('nlScheduleAt').value.trim();
+        const schedUtc = rawSched ? localDatetimeToUtcIso(rawSched) : '';
+        if (rawSched && schedUtc === null) {
+          showNlBanner('Please enter a valid scheduled date and time.', false);
+          return;
+        }
         const featuredIds = Array.from(nlPostChecklistEl.querySelectorAll('[data-nl-post-id]:checked')).map((el) => Number(el.dataset.nlPostId));
         const payload = {
           issue_month: document.getElementById('nlMonth').value.trim(),
@@ -752,49 +834,59 @@
           cta_label: document.getElementById('nlCtaLabel').value.trim(),
           cta_url: document.getElementById('nlCtaUrl').value.trim(),
           status: document.getElementById('nlStatus').value,
-          scheduled_for: document.getElementById('nlScheduleAt').value.trim(),
+          scheduled_for: schedUtc || '',
         };
-        const res = await fetch(id ? `/api/cms/newsletters/${id}` : '/api/cms/newsletters', {
-          method: id ? 'PUT' : 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-        if (res.ok && data.ok) {
+        try {
+          const data = await apiJson(id ? `/api/cms/newsletters/${id}` : '/api/cms/newsletters', {
+            method: id ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          nlDirty = false;
           showNlBanner(`Saved "${data.campaign.title}" (${data.campaign.status}).`, true);
           await fetchNewsletters(data.campaign.id);
-        } else {
-          showNlBanner(data.error || 'Could not save newsletter issue.', false);
+        } catch (err) {
+          showNlBanner(err.message || 'Could not save newsletter issue.', false);
         }
       });
 
       document.getElementById('nlSendNowBtn').addEventListener('click', async () => {
         const id = document.getElementById('nlId').value;
         if (!id) { showNlBanner('Save the issue before sending.', false); return; }
-        const res = await fetch(`/api/cms/newsletters/${id}/send`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mode: 'now' }),
-        });
-        const data = await res.json();
-        if (res.ok && data.ok) {
+        if (nlDirty) { showNlBanner('Save your unsaved edits before sending.', false); return; }
+        const subj = document.getElementById('nlSubject').value.trim();
+        if (!window.confirm(`Send "${subj}" to ${activeSubscribersCount} active subscriber(s)?`)) return;
+        try {
+          const data = await apiJson(`/api/cms/newsletters/${id}/send`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: 'now' }),
+          });
           const c = data.campaign;
           showNlBanner(`Issue processed: ${c.sent_count} sent, ${c.spooled_count} spooled locally, ${c.failed_count} failed.`, true);
           await fetchNewsletters(c.id);
-        } else {
-          showNlBanner(data.error || 'Failed to dispatch newsletter.', false);
+        } catch (err) {
+          showNlBanner(err.message || 'Failed to dispatch newsletter.', false);
         }
       });
 
       document.getElementById('nlPreviewBtn').addEventListener('click', async () => {
         const id = document.getElementById('nlId').value;
         if (!id) { showNlBanner('Save the issue first to preview HTML.', false); return; }
-        const res = await fetch(`/api/cms/newsletters/${id}/preview`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-        const data = await res.json();
-        if (res.ok && data.ok) {
+        try {
+          const data = await apiJson(`/api/cms/newsletters/${id}/preview`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          });
+          if (Array.isArray(data.omitted_post_ids) && data.omitted_post_ids.length) {
+            showNlBanner(`Note: ${data.omitted_post_ids.length} unpublished article(s) were omitted from preview.`, false);
+          }
           document.getElementById('nlPreviewTitle').textContent = data.subject;
           document.getElementById('nlPreviewFrame').srcdoc = data.html;
           document.getElementById('nlPreviewDialog')?.showModal();
+        } catch (err) {
+          showNlBanner(err.message || 'Preview failed.', false);
         }
       });
 
@@ -804,21 +896,29 @@
 
       document.getElementById('nlDeleteBtn').addEventListener('click', async () => {
         const id = document.getElementById('nlId').value;
-        if (!id) return;
-        const res = await fetch(`/api/cms/newsletters/${id}`, { method: 'DELETE' });
-        if (res.ok) {
+        if (!id) { showNlBanner('Select a saved issue to delete.', false); return; }
+        if (!window.confirm('Delete this newsletter issue?')) return;
+        try {
+          await apiJson(`/api/cms/newsletters/${id}`, { method: 'DELETE' });
           document.getElementById('nlId').value = '';
+          nlDirty = false;
           showNlBanner('Newsletter issue deleted.', true);
           await fetchNewsletters();
+        } catch (err) {
+          showNlBanner(err.message || 'Delete failed.', false);
         }
       });
 
       document.getElementById('staffLogoutBtn')?.addEventListener('click', async () => {
-        await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-        window.location.reload();
+        try {
+          await apiJson('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          window.location.reload();
+        } catch (err) {
+          showBanner(err.message || 'Sign out failed.', false);
+        }
       });
 
-      fetchNewsletters();
+      fetchNewsletters().catch((err) => showNlBanner(err.message || 'Failed to load newsletters.', false));
     });
   </script>
 </body>

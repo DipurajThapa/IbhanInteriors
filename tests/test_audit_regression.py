@@ -472,7 +472,7 @@ class AuditRegressionTest(unittest.TestCase):
             ).fetchone()[0]
         finally:
             conn.close()
-        unsub_code, _ = self._request("GET", f"/api/newsletter/unsubscribe?token={tok}")
+        unsub_code, _ = self._request("POST", "/api/newsletter/unsubscribe", {"token": tok})
         self.assertEqual(unsub_code, 200)
 
         # Auto-draft monthly issue
@@ -593,6 +593,174 @@ class AuditRegressionTest(unittest.TestCase):
             headers={"X-Forwarded-For": "203.0.113.99"},
         )
         self.assertEqual(rl_code, 429)
+
+    def test_12_reaudit_fixes_uploads_newsletter_and_restart(self) -> None:
+        import base64
+
+        # 1. Valid PNG and MP4 uploads succeed and are served
+        png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+        mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+        up_png_c, up_png = self._request(
+            "POST",
+            "/api/cms/upload",
+            {"filename": "sample.png", "data_base64": base64.b64encode(png_bytes).decode("ascii")},
+            headers=self._staff_headers(),
+        )
+        self.assertEqual(up_png_c, 201)
+        self.assertTrue(up_png["url"].startswith("/assets/uploads/"))
+
+        up_mp4_c, up_mp4 = self._request(
+            "POST",
+            "/api/cms/upload",
+            {"filename": "clip.mp4", "data_base64": base64.b64encode(mp4_bytes).decode("ascii")},
+            headers=self._staff_headers(),
+        )
+        self.assertEqual(up_mp4_c, 201)
+        self.assertEqual(up_mp4["media_type"], "video")
+
+        # 2. Auto-draft twice for same month reuses existing issue
+        c1, r1 = self._request("POST", "/api/cms/newsletters/auto-draft", {"issue_month": "2027-01"}, headers=self._staff_headers())
+        self.assertEqual(c1, 201)
+        c2, r2 = self._request("POST", "/api/cms/newsletters/auto-draft", {"issue_month": "2027-01"}, headers=self._staff_headers())
+        self.assertEqual(c2, 200)
+        self.assertTrue(r2["reused"])
+        self.assertEqual(r1["campaign"]["id"], r2["campaign"]["id"])
+        cid = r1["campaign"]["id"]
+
+        # 3. Invalid schedule date rejected with 400
+        bad_sched_c, _ = self._request(
+            "PUT",
+            f"/api/cms/newsletters/{cid}",
+            {"status": "scheduled", "scheduled_for": "bad date"},
+            headers=self._staff_headers(),
+        )
+        self.assertEqual(bad_sched_c, 400)
+
+        # 4. Draft blog post included in featured_post_ids is omitted in preview
+        _, d_post = self._request(
+            "POST",
+            "/api/cms/posts",
+            {"title": "Unpublished Draft Post", "status": "draft"},
+            headers=self._staff_headers(),
+        )
+        draft_pid = d_post["post"]["id"]
+        self._request(
+            "PUT",
+            f"/api/cms/newsletters/{cid}",
+            {"featured_post_ids": [draft_pid]},
+            headers=self._staff_headers(),
+        )
+        prev_c, prev_r = self._request("POST", f"/api/cms/newsletters/{cid}/preview", {}, headers=self._staff_headers())
+        self.assertEqual(prev_c, 200)
+        self.assertIn(draft_pid, prev_r["omitted_post_ids"])
+        self.assertNotIn("Unpublished Draft Post", prev_r["html"])
+
+        # 5. Unsubscribe requires POST confirmation (GET does not unsubscribe)
+        self._request("POST", "/api/newsletter", {"email": "optout@example.com", "source_page": "/"})
+        conn = sqlite3.connect(self.data_dir / "crm.sqlite3")
+        try:
+            tok = conn.execute("SELECT unsubscribe_token FROM newsletter_subscribers WHERE email = 'optout@example.com'").fetchone()[0]
+        finally:
+            conn.close()
+        get_u_c, _ = self._request("GET", f"/api/newsletter/unsubscribe?token={tok}")
+        self.assertEqual(get_u_c, 200)
+        conn = sqlite3.connect(self.data_dir / "crm.sqlite3")
+        try:
+            st_after_get = conn.execute("SELECT status FROM newsletter_subscribers WHERE email = 'optout@example.com'").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(st_after_get, "active")
+
+        post_u_c, _ = self._request("POST", "/api/newsletter/unsubscribe", {"token": tok})
+        self.assertEqual(post_u_c, 200)
+        conn = sqlite3.connect(self.data_dir / "crm.sqlite3")
+        try:
+            st_after_post = conn.execute("SELECT status FROM newsletter_subscribers WHERE email = 'optout@example.com'").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(st_after_post, "unsubscribed")
+
+        # 6. Legacy convert without expected_stage returns 400
+        _, lead_r = self._request(
+            "POST",
+            "/api/enquiries",
+            {"name": "Stage Guard Lead", "phone": "9830077777", "project_location": "Behala", "brief": "2 BHK"},
+        )
+        no_exp_c, _ = self._request(
+            "POST",
+            f"/api/crm/leads/{lead_r['lead_id']}/convert",
+            {},
+            headers=self._staff_headers(),
+        )
+        self.assertEqual(no_exp_c, 400)
+
+    def test_13_deleted_cms_stays_empty_after_restart(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ibhan_restart_") as td:
+            env = os.environ.copy()
+            env["HOST"] = "127.0.0.1"
+            env["IBHAN_DATA_DIR"] = td
+            env["IBHAN_STAFF_PASSWORD"] = STAFF_PASSWORD
+            env["IBHAN_SESSION_SECRET"] = "test-session-secret-restart"
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+            def start_srv(port: int) -> subprocess.Popen:
+                e = {**env, "PORT": str(port)}
+                p = subprocess.Popen(
+                    [sys.executable, str(SERVER_PY), str(port)],
+                    cwd=str(ROOT),
+                    env=e,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                for _ in range(40):
+                    try:
+                        with opener.open(f"http://127.0.0.1:{port}/healthz", timeout=1) as r:
+                            if r.status == 200:
+                                return p
+                    except Exception:
+                        time.sleep(0.15)
+                p.terminate()
+                raise RuntimeError("Server did not start")
+
+            p1 = free_port()
+            proc1 = start_srv(p1)
+            try:
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{p1}/api/cms/posts?status=all",
+                    headers={"Authorization": f"Bearer {STAFF_PASSWORD}"},
+                )
+                with opener.open(req, timeout=5) as r:
+                    posts = json.loads(r.read().decode("utf-8"))["posts"]
+                for post in posts:
+                    d_req = urllib.request.Request(
+                        f"http://127.0.0.1:{p1}/api/cms/posts/{post['id']}",
+                        headers={"Authorization": f"Bearer {STAFF_PASSWORD}"},
+                        method="DELETE",
+                    )
+                    with opener.open(d_req, timeout=5):
+                        pass
+            finally:
+                proc1.terminate()
+                proc1.wait(timeout=5)
+                if proc1.stdout:
+                    proc1.stdout.close()
+                if proc1.stderr:
+                    proc1.stderr.close()
+
+            p2 = free_port()
+            proc2 = start_srv(p2)
+            try:
+                with opener.open(f"http://127.0.0.1:{p2}/api/cms/posts?status=published", timeout=5) as r:
+                    posts_after = json.loads(r.read().decode("utf-8"))["posts"]
+                self.assertEqual(posts_after, [])
+            finally:
+                proc2.terminate()
+                proc2.wait(timeout=5)
+                if proc2.stdout:
+                    proc2.stdout.close()
+                if proc2.stderr:
+                    proc2.stderr.close()
 
 
 if __name__ == "__main__":

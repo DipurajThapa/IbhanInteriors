@@ -271,6 +271,10 @@
       }
 
       async function loadBlog() {
+        const params = new URLSearchParams(window.location.search);
+        const requestedSlug = params.get('post');
+        const isPreview = params.get('preview') === '1';
+
         let posts = [];
         let cmsLoaded = false;
         try {
@@ -282,6 +286,16 @@
           }
         } catch (_) {}
 
+        if (isPreview && requestedSlug && !posts.some((p) => p.slug === requestedSlug)) {
+          try {
+            const pRes = await fetch(`/api/cms/posts/${encodeURIComponent(requestedSlug)}`, { cache: 'no-store' });
+            if (pRes.ok) {
+              const pData = await pRes.json();
+              if (pData.post) posts = [pData.post, ...posts];
+            }
+          } catch (_) {}
+        }
+
         if (!cmsLoaded && window.IbhanApp) {
           const fallback = await window.IbhanApp.fetchContent();
           posts = (fallback.blog || []).map((p) => ({
@@ -290,8 +304,6 @@
           }));
         }
 
-        const params = new URLSearchParams(window.location.search);
-        const requestedSlug = params.get('post');
         const active = requestedSlug ? posts.find((p) => p.slug === requestedSlug) : null;
 
         const reader = document.getElementById('blogReader');

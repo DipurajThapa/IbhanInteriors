@@ -33,7 +33,7 @@
         utm_source: params.get('utm_source') || '',
         utm_medium: params.get('utm_medium') || '',
         utm_campaign: params.get('utm_campaign') || '',
-        referrer: document.referrer || saved.referrer || '',
+        referrer: document.referrer || '',
       };
       try {
         sessionStorage.setItem(ATTR_KEY, JSON.stringify(saved));

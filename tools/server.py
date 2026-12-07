@@ -47,6 +47,7 @@ LEGACY_UPLOAD_DIR = SITE_DIR / "assets" / "uploads"
 DB_PATH = DATA_DIR / "crm.sqlite3"
 CONTENT_PATH = Path(os.environ.get("IBHAN_CONTENT_PATH", str(DATA_DIR / "content.json"))).resolve()
 SEED_CONTENT_PATH = SITE_DIR / "data" / "content.json"
+PUBLIC_ORIGIN = os.environ.get("PUBLIC_ORIGIN", "https://ibhaninteriors.com").rstrip("/")
 AUTOMATION_LOCK = threading.Lock()
 SESSION_COOKIE_NAME = "ibhan_staff_session"
 SESSION_TTL_SECONDS = 12 * 3600
@@ -54,6 +55,11 @@ LOGIN_RATE_LOCK = threading.Lock()
 LOGIN_FAILURES: dict[str, list[float]] = {}
 LOGIN_MAX_ATTEMPTS = 8
 LOGIN_WINDOW_SEC = 300
+
+
+def log_event(level: str, event: str, **fields: Any) -> None:
+    record = {"ts": utc_now(), "level": level, "event": event, **fields}
+    print(json.dumps(record, ensure_ascii=False), flush=True)
 
 ALLOWED_UPLOAD_EXTS = {
     ".webp": "image",
@@ -409,6 +415,11 @@ def init_db() -> None:
                 actor TEXT NOT NULL DEFAULT 'system',
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS app_meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
             """
         )
         for col, col_def in (
@@ -429,6 +440,18 @@ def init_db() -> None:
             ("unsubscribe_token", "TEXT DEFAULT ''"),
         ):
             _ensure_column(conn, "newsletter_subscribers", col, col_def)
+        # Migrate legacy local_outbox rows previously marked 'sent' to 'spooled'
+        conn.execute(
+            "UPDATE email_queue SET status = 'spooled' WHERE status = 'sent' AND delivery_channel = 'local_outbox'"
+        )
+        # Prevent duplicate newsletter campaign deliveries per recipient
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_email_queue_campaign_recip
+            ON email_queue (template_key, recipient_email)
+            WHERE template_key LIKE 'newsletter_campaign:%' AND status IN ('scheduled', 'sent', 'spooled')
+            """
+        )
         UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
         if not CONTENT_PATH.exists() and SEED_CONTENT_PATH.exists():
             CONTENT_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -465,8 +488,13 @@ def row_to_post(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def seed_blog_posts_if_empty(conn: sqlite3.Connection) -> None:
+    seeded = conn.execute("SELECT value FROM app_meta WHERE key = 'blog_seed_completed'").fetchone()
+    if seeded is not None and seeded[0] == "1":
+        return
     cnt = conn.execute("SELECT COUNT(*) FROM blog_posts").fetchone()[0]
     if cnt > 0:
+        conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('blog_seed_completed', '1')")
+        conn.commit()
         return
     now = utc_now()
     seeds = [
@@ -609,6 +637,7 @@ def seed_blog_posts_if_empty(conn: sqlite3.Connection) -> None:
                 now,
             ),
         )
+    conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('blog_seed_completed', '1')")
     conn.commit()
 
 
@@ -791,7 +820,8 @@ def seed_automation_if_empty(conn: sqlite3.Connection) -> None:
                 "https://ibhaninteriors.com/blog.html\n\n"
                 "Zero spam · Written for homeowners planning thoughtful interiors.\n\n"
                 "Warm regards,\n"
-                "Ibhan Interiors · +91 96119 87667"
+                "Ibhan Interiors · +91 96119 87667\n\n"
+                "Unsubscribe anytime: {{unsubscribe_url}}"
             ),
         ),
     ]
@@ -959,9 +989,27 @@ def dispatch_email_item(conn: sqlite3.Connection, q_row: sqlite3.Row, now_iso: s
     now = now_iso or utc_now()
     qid = int(q_row["id"])
     recipient = q_row["recipient_email"]
+    tpl_key = str(q_row["template_key"] or "")
     subject = q_row["subject"]
     body_text = q_row["body_text"]
     body_html = q_row["body_html"]
+
+    # Recheck subscriber opt-in status immediately before dispatching newsletter mail
+    if tpl_key.startswith("newsletter_campaign:") or tpl_key == "newsletter_welcome":
+        sub_row = conn.execute(
+            "SELECT COALESCE(status, 'active') AS status FROM newsletter_subscribers WHERE email = ?",
+            (normalize_email(recipient),),
+        ).fetchone()
+        if sub_row is not None and sub_row["status"] != "active":
+            conn.execute(
+                "UPDATE email_queue SET status = 'cancelled', error_msg = ? WHERE id = ?",
+                ("Subscriber unsubscribed prior to dispatch", qid),
+            )
+            if tpl_key.startswith("newsletter_campaign:"):
+                camp_id_s = tpl_key.split(":", 1)[1]
+                if camp_id_s.isdigit():
+                    sync_newsletter_campaign_stats(conn, int(camp_id_s))
+            return {"id": qid, "status": "cancelled", "delivery_channel": "none", "error_msg": "unsubscribed"}
 
     smtp_host = os.environ.get("SMTP_HOST", "").strip()
     channel = "local_outbox"
@@ -1039,6 +1087,10 @@ def dispatch_email_item(conn: sqlite3.Connection, q_row: sqlite3.Row, now_iso: s
             log_lead_activity(conn, enq_id, "email_spooled", f"Spooled '{subject}' locally for {recipient} (SMTP disabled)", "system", now)
         else:
             log_lead_activity(conn, enq_id, "email_failed", f"Failed sending '{subject}' to {recipient}: {err_msg}", "system", now)
+    if tpl_key.startswith("newsletter_campaign:"):
+        camp_id_s = tpl_key.split(":", 1)[1]
+        if camp_id_s.isdigit():
+            sync_newsletter_campaign_stats(conn, int(camp_id_s))
     return {"id": qid, "status": final_status, "delivery_channel": channel, "error_msg": err_msg}
 
 
@@ -1128,15 +1180,28 @@ def apply_stage_transition(
         "Lost": "Closed / Archived",
     }.get(target_stage, "Follow-Up")
 
-    conn.execute(
-        """
-        UPDATE enquiries
-        SET stage = ?, next_followup_date = ?, notes = ?, deal_value = ?,
-            converted_at = ?, auto_followup_paused = ?, assigned_step = ?, updated_at = ?
-        WHERE id = ?
-        """,
-        (target_stage, final_followup, final_notes, final_deal, converted_at, paused, assigned_step, now, lead_id),
-    )
+    if expected_stage is not None:
+        upd_cur = conn.execute(
+            """
+            UPDATE enquiries
+            SET stage = ?, next_followup_date = ?, notes = ?, deal_value = ?,
+                converted_at = ?, auto_followup_paused = ?, assigned_step = ?, updated_at = ?
+            WHERE id = ? AND stage = ?
+            """,
+            (target_stage, final_followup, final_notes, final_deal, converted_at, paused, assigned_step, now, lead_id, expected_stage),
+        )
+        if upd_cur.rowcount == 0:
+            raise ValueError(f"Stage conflict: expected '{expected_stage}', stage changed concurrently")
+    else:
+        conn.execute(
+            """
+            UPDATE enquiries
+            SET stage = ?, next_followup_date = ?, notes = ?, deal_value = ?,
+                converted_at = ?, auto_followup_paused = ?, assigned_step = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (target_stage, final_followup, final_notes, final_deal, converted_at, paused, assigned_step, now, lead_id),
+        )
 
     immediate_email_ids: list[int] = []
     if target_stage != old_stage:
@@ -1309,20 +1374,41 @@ def render_newsletter_campaign(
     return subj, "\n".join(text_lines), body_html
 
 
+def parse_iso_utc(raw: str) -> str | None:
+    val = (raw or "").strip()
+    if not val:
+        return ""
+    norm = val[:-1] + "+00:00" if val.endswith("Z") else val
+    try:
+        dt = datetime.fromisoformat(norm)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def get_published_posts_by_ids(conn: sqlite3.Connection, post_ids: list[int]) -> tuple[list[dict[str, Any]], list[int]]:
+    clean_ids = [int(pid) for pid in post_ids if str(pid).isdigit()]
+    if not clean_ids:
+        return [], []
+    placeholders = ",".join("?" for _ in clean_ids)
+    rows = conn.execute(
+        f"SELECT * FROM blog_posts WHERE id IN ({placeholders}) AND status = 'published' ORDER BY published_at DESC, id DESC",
+        clean_ids,
+    ).fetchall()
+    published = [row_to_post(r) for r in rows]
+    found_ids = {p["id"] for p in published}
+    omitted_ids = [pid for pid in clean_ids if pid not in found_ids]
+    return published, omitted_ids
+
+
 def queue_newsletter_campaign(conn: sqlite3.Connection, campaign_id: int, scheduled_for: str | None = None) -> list[int]:
     c_row = conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (campaign_id,)).fetchone()
     if c_row is None:
         raise KeyError("Campaign not found")
     camp = row_to_campaign(c_row)
-    post_ids = [int(pid) for pid in camp["featured_post_ids"] if str(pid).isdigit()]
-    featured_posts: list[dict[str, Any]] = []
-    if post_ids:
-        placeholders = ",".join("?" for _ in post_ids)
-        rows = conn.execute(
-            f"SELECT * FROM blog_posts WHERE id IN ({placeholders}) ORDER BY published_at DESC, id DESC",
-            post_ids,
-        ).fetchall()
-        featured_posts = [row_to_post(r) for r in rows]
+    featured_posts, _ = get_published_posts_by_ids(conn, camp["featured_post_ids"])
 
     subs = conn.execute(
         "SELECT id, email, unsubscribe_token FROM newsletter_subscribers WHERE COALESCE(status, 'active') = 'active' ORDER BY id ASC"
@@ -1344,7 +1430,7 @@ def queue_newsletter_campaign(conn: sqlite3.Connection, campaign_id: int, schedu
         ).fetchone()
         if dup is not None:
             continue
-        unsub_url = f"/api/newsletter/unsubscribe?token={token}"
+        unsub_url = f"{PUBLIC_ORIGIN}/api/newsletter/unsubscribe?token={token}"
         subj, body_t, body_h = render_newsletter_campaign(camp, featured_posts, unsub_url)
         cur = conn.execute(
             """
@@ -1404,8 +1490,8 @@ def sync_newsletter_campaign_stats(conn: sqlite3.Connection, campaign_id: int) -
         new_status = "failed"
         sent_at = ""
     else:
-        new_status = "sent"
-        sent_at = now
+        new_status = "no_recipients"
+        sent_at = ""
 
     conn.execute(
         """
@@ -1592,6 +1678,36 @@ def run_automation_cycle(
                     (now, 1 if due_camps or force_due else 0),
                 )
 
+            # 6. Recover any pending owner_notifications left uncommitted/unspooled
+            pending_notifs = conn.execute(
+                "SELECT n.*, e.audience_tag, e.project_location, e.brief, e.budget_range, e.target_start_date, e.source_channel, e.landing_page, e.utm_campaign, e.cta_source, COALESCE(NULLIF(e.submitted_name,''), c.name) AS c_name, COALESCE(NULLIF(e.submitted_phone,''), c.phone) AS c_phone, COALESCE(NULLIF(e.submitted_email,''), c.email) AS c_email FROM owner_notifications n JOIN enquiries e ON e.id = n.enquiry_id JOIN contacts c ON c.id = e.contact_id WHERE n.status = 'pending' AND n.created_at <= ?",
+                (utc_offset(hours=0),),
+            ).fetchall()
+
+        for pn in pending_notifs:
+            deliver_owner_notification(
+                int(pn["id"]),
+                int(pn["enquiry_id"]),
+                pn["recipient"],
+                pn["subject"],
+                pn["body"],
+                pn["created_at"],
+                {
+                    "name": pn["c_name"],
+                    "phone": pn["c_phone"],
+                    "email": pn["c_email"],
+                    "audience_tag": pn["audience_tag"],
+                    "project_location": pn["project_location"],
+                    "brief": pn["brief"],
+                    "budget_range": pn["budget_range"],
+                    "target_start_date": pn["target_start_date"],
+                    "source_channel": pn["source_channel"],
+                    "landing_page": pn["landing_page"],
+                    "utm_campaign": pn["utm_campaign"],
+                    "cta_source": pn["cta_source"],
+                },
+            )
+
         return summary
 
 
@@ -1600,8 +1716,8 @@ def automation_worker_loop() -> None:
         time.sleep(30)
         try:
             run_automation_cycle(force_due=False)
-        except Exception:
-            pass
+        except Exception as exc:
+            log_event("error", "automation_worker_error", error=str(exc))
 
 
 def db_conn() -> sqlite3.Connection:
@@ -2177,6 +2293,10 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._handle_post_newsletter()
             return
 
+        if parsed.path == "/api/newsletter/unsubscribe":
+            self._handle_newsletter_unsubscribe_confirm()
+            return
+
         if parsed.path == "/api/cms/newsletters":
             if not self._require_staff(check_csrf=True):
                 return
@@ -2627,14 +2747,16 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             ).fetchone()
             already = existing is not None and existing["status"] == "active"
             if existing is not None and existing["status"] != "active":
+                unsub_tok = secrets.token_urlsafe(12)
                 conn.execute(
                     "UPDATE newsletter_subscribers SET status = 'active', unsubscribe_token = ? WHERE id = ?",
-                    (secrets.token_urlsafe(12), existing["id"]),
+                    (unsub_tok, existing["id"]),
                 )
             elif existing is None:
+                unsub_tok = secrets.token_urlsafe(12)
                 conn.execute(
                     "INSERT INTO newsletter_subscribers (email, source_page, status, unsubscribe_token, created_at) VALUES (?, ?, 'active', ?, ?)",
-                    (email, source_page, secrets.token_urlsafe(12), now),
+                    (email, source_page, unsub_tok, now),
                 )
                 if is_rule_enabled(conn, "instant_client_welcome"):
                     welcome_qid = enqueue_template_email(
@@ -2643,7 +2765,12 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                         email,
                         email.split("@")[0].title(),
                         "newsletter_welcome",
-                        {"name": "Friend", "email": email, "location": "South Kolkata corridor"},
+                        {
+                            "name": "Friend",
+                            "email": email,
+                            "location": "South Kolkata corridor",
+                            "unsubscribe_url": f"{PUBLIC_ORIGIN}/api/newsletter/unsubscribe?token={unsub_tok}",
+                        },
                         send_immediately=True,
                         defer_dispatch=True,
                     )
@@ -2776,7 +2903,10 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": "deal_value must be a non-negative integer."})
             return
 
-        expected_stage = str(data["expected_stage"]).strip() if "expected_stage" in data and data["expected_stage"] is not None else None
+        expected_stage = str(data["expected_stage"]).strip() if "expected_stage" in data and data["expected_stage"] is not None else ""
+        if not expected_stage or expected_stage not in VALID_STAGES:
+            self._send_json(400, {"ok": False, "error": "expected_stage is required to convert a lead."})
+            return
         notes_val = str(data["notes"]) if "notes" in data else None
 
         immediate_ids: list[int] = []
@@ -3366,11 +3496,6 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": f"File contents do not match declared {ext} media format."})
             return
 
-        for col, col_def in (
-            ("status", "TEXT NOT NULL DEFAULT 'active'"),
-            ("unsubscribe_token", "TEXT DEFAULT ''"),
-        ):
-            _ensure_column(conn, "newsletter_subscribers", col, col_def)
         UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
         safe_stem = slugify(Path(filename).stem)[:32]
         out_name = f"{safe_stem}-{uuid.uuid4().hex[:8]}{ext}"
@@ -3391,6 +3516,50 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         token = (parse_qs(query_str).get("token") or [""])[0].strip()
         if not token:
             self._send_html(400, "<html><body><p>Invalid unsubscribe link.</p></body></html>")
+            return
+        with db_conn() as conn:
+            row = conn.execute(
+                "SELECT id, COALESCE(status, 'active') AS status FROM newsletter_subscribers WHERE unsubscribe_token = ?",
+                (token,),
+            ).fetchone()
+        if row is None:
+            self._send_html(404, "<html><body><p>Subscription not found.</p></body></html>")
+            return
+        if row["status"] == "unsubscribed":
+            self._send_html(
+                200,
+                "<!doctype html><html><body style='font-family:sans-serif;padding:40px;background:#F5F1E8;color:#23252B;'>"
+                "<h2>Already unsubscribed</h2>"
+                "<p>You are already opted out of monthly planning notes from Ibhan Interiors.</p>"
+                "<p><a href='/'>Return to Ibhan Interiors</a></p></body></html>",
+            )
+            return
+        safe_tok = html.escape(token)
+        self._send_html(
+            200,
+            "<!doctype html><html><body style='font-family:sans-serif;padding:40px;background:#F5F1E8;color:#23252B;'>"
+            "<h2>Confirm Unsubscribe</h2>"
+            "<p>Click below to opt out of monthly home planning notes from Ibhan Interiors.</p>"
+            "<form method='POST' action='/api/newsletter/unsubscribe'>"
+            f"<input type='hidden' name='token' value='{safe_tok}' />"
+            "<button type='submit' style='padding:10px 18px;background:#0E1F3D;color:#F5F1E8;border:0;border-radius:8px;cursor:pointer;font-weight:600;'>Confirm Unsubscribe</button>"
+            "</form></body></html>",
+        )
+
+    def _handle_newsletter_unsubscribe_confirm(self) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else ""
+        ctype = (self.headers.get("Content-Type") or "").lower()
+        token = ""
+        if "application/json" in ctype:
+            try:
+                token = str(json.loads(raw).get("token", "")).strip()
+            except Exception:
+                token = ""
+        else:
+            token = (parse_qs(raw).get("token") or [""])[0].strip()
+        if not token:
+            self._send_html(400, "<html><body><p>Invalid unsubscribe token.</p></body></html>")
             return
         with db_conn() as conn:
             cur = conn.execute(
@@ -3422,10 +3591,19 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     "SELECT id, email, source_page, COALESCE(status, 'active') AS status, created_at FROM newsletter_subscribers ORDER BY id DESC LIMIT 200"
                 ).fetchall()
             ]
+            sub_counts = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_subs,
+                    SUM(CASE WHEN COALESCE(status, 'active') = 'active' THEN 1 ELSE 0 END) AS active_subs
+                FROM newsletter_subscribers
+                """
+            ).fetchone()
             rule_row = conn.execute(
                 "SELECT * FROM automation_rules WHERE rule_key = 'monthly_newsletter_digest'"
             ).fetchone()
-        active_subs = sum(1 for s in subscribers if s["status"] == "active")
+        active_subs = int(sub_counts["active_subs"] or 0) if sub_counts else 0
+        total_subs = int(sub_counts["total_subs"] or 0) if sub_counts else 0
         self._send_json(
             200,
             {
@@ -3434,9 +3612,10 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 "automation_rule": dict(rule_row) if rule_row else None,
                 "stats": {
                     "active_subscribers": active_subs,
-                    "total_subscribers": len(subscribers),
+                    "total_subscribers": total_subs,
                     "total_campaigns": len(campaigns),
-                    "sent_campaigns": sum(1 for c in campaigns if c["status"] in ("sent", "spooled")),
+                    "sent_campaigns": sum(1 for c in campaigns if c["status"] in ("sent", "partial")),
+                    "spooled_campaigns": sum(1 for c in campaigns if c["status"] == "spooled"),
                     "scheduled_campaigns": sum(1 for c in campaigns if c["status"] == "scheduled"),
                 },
             },
@@ -3451,12 +3630,21 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         subject = str(data.get("subject", existing["subject"] if existing else "")).strip()
         if len(title) < 3 or len(subject) < 3:
             return None, "Campaign title and email subject must each be at least 3 characters."
-        status = str(data.get("status", existing["status"] if existing else "draft")).strip().lower()
-        if status not in ("draft", "scheduled"):
-            status = existing["status"] if existing else "draft"
-        scheduled_for = str(data.get("scheduled_for", existing["scheduled_for"] if existing else "")).strip()
-        if status == "scheduled" and not scheduled_for:
-            scheduled_for = now
+        existing_status = (existing["status"] if existing else "draft") or "draft"
+        if existing_status in ("sent", "spooled", "partial"):
+            status = existing_status
+        else:
+            status = str(data.get("status", existing_status)).strip().lower()
+            if status not in ("draft", "scheduled"):
+                status = existing_status
+
+        raw_sched = str(data.get("scheduled_for", existing["scheduled_for"] if existing else "")).strip()
+        parsed_sched = parse_iso_utc(raw_sched)
+        if parsed_sched is None:
+            return None, "scheduled_for must be a valid ISO-8601 date/time."
+        if status == "scheduled" and not parsed_sched:
+            parsed_sched = now
+
         raw_ids = data.get("featured_post_ids")
         if isinstance(raw_ids, list):
             post_ids = [int(x) for x in raw_ids if str(x).isdigit()]
@@ -3474,7 +3662,7 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             "cta_label": str(data.get("cta_label", existing["cta_label"] if existing else "Explore Services & Book Consultation")).strip() or "Explore Services & Book Consultation",
             "cta_url": str(data.get("cta_url", existing["cta_url"] if existing else "https://ibhaninteriors.com/services.html")).strip() or "https://ibhaninteriors.com/services.html",
             "status": status,
-            "scheduled_for": scheduled_for,
+            "scheduled_for": parsed_sched,
         }, None
 
     def _handle_create_cms_newsletter(self) -> None:
@@ -3528,6 +3716,14 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             return
 
         with db_conn() as conn:
+            existing = conn.execute(
+                "SELECT * FROM newsletter_campaigns WHERE issue_month = ? ORDER BY id DESC LIMIT 1",
+                (issue_month,),
+            ).fetchone()
+            if existing is not None and not data.get("force_new"):
+                self._send_json(200, {"ok": True, "reused": True, "campaign": row_to_campaign(existing)})
+                return
+
             posts = conn.execute(
                 "SELECT id, title FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC, id DESC LIMIT 3"
             ).fetchall()
@@ -3562,7 +3758,7 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             )
             cid = int(cur.lastrowid)
             row = conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (cid,)).fetchone()
-        self._send_json(201, {"ok": True, "campaign": row_to_campaign(row)})
+        self._send_json(201, {"ok": True, "reused": False, "campaign": row_to_campaign(row)})
 
     def _handle_update_cms_newsletter(self, campaign_id: int) -> None:
         try:
@@ -3608,10 +3804,18 @@ class IbhanHandler(SimpleHTTPRequestHandler):
 
     def _handle_delete_cms_newsletter(self, campaign_id: int) -> None:
         with db_conn() as conn:
-            cur = conn.execute("DELETE FROM newsletter_campaigns WHERE id = ?", (campaign_id,))
-        if cur.rowcount == 0:
-            self._send_json(404, {"ok": False, "error": "Campaign not found"})
-            return
+            row = conn.execute("SELECT status FROM newsletter_campaigns WHERE id = ?", (campaign_id,)).fetchone()
+            if row is None:
+                self._send_json(404, {"ok": False, "error": "Campaign not found"})
+                return
+            if row["status"] in ("sent", "partial"):
+                self._send_json(400, {"ok": False, "error": "Sent campaigns cannot be deleted to preserve delivery history."})
+                return
+            conn.execute(
+                "UPDATE email_queue SET status = 'cancelled', error_msg = 'Campaign deleted' WHERE template_key = ? AND status = 'scheduled'",
+                (f"newsletter_campaign:{campaign_id}",),
+            )
+            conn.execute("DELETE FROM newsletter_campaigns WHERE id = ?", (campaign_id,))
         self._send_json(200, {"ok": True, "deleted_id": campaign_id})
 
     def _handle_preview_cms_newsletter(self, campaign_id: int) -> None:
@@ -3621,19 +3825,9 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 self._send_json(404, {"ok": False, "error": "Campaign not found"})
                 return
             camp = row_to_campaign(row)
-            post_ids = [int(pid) for pid in camp["featured_post_ids"] if str(pid).isdigit()]
-            featured: list[dict[str, Any]] = []
-            if post_ids:
-                placeholders = ",".join("?" for _ in post_ids)
-                featured = [
-                    row_to_post(r)
-                    for r in conn.execute(
-                        f"SELECT * FROM blog_posts WHERE id IN ({placeholders}) ORDER BY published_at DESC, id DESC",
-                        post_ids,
-                    ).fetchall()
-                ]
-        subj, text_body, html_body = render_newsletter_campaign(camp, featured, "/api/newsletter/unsubscribe?token=preview")
-        self._send_json(200, {"ok": True, "subject": subj, "text": text_body, "html": html_body})
+            featured, omitted_ids = get_published_posts_by_ids(conn, camp["featured_post_ids"])
+        subj, text_body, html_body = render_newsletter_campaign(camp, featured, "")
+        self._send_json(200, {"ok": True, "subject": subj, "text": text_body, "html": html_body, "omitted_post_ids": omitted_ids})
 
     def _handle_send_cms_newsletter(self, campaign_id: int) -> None:
         try:
@@ -3641,7 +3835,12 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         except Exception:
             data = {}
         mode = str(data.get("mode", "now")).strip().lower()
-        scheduled_for = str(data.get("scheduled_for", "")).strip() or utc_now()
+        raw_sched = str(data.get("scheduled_for", "")).strip()
+        if mode == "schedule":
+            parsed_sched = parse_iso_utc(raw_sched) if raw_sched else utc_now()
+            if parsed_sched is None:
+                self._send_json(400, {"ok": False, "error": "scheduled_for must be a valid ISO-8601 date/time."})
+                return
 
         with db_conn() as conn:
             row = conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (campaign_id,)).fetchone()
@@ -3651,10 +3850,17 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             if mode == "schedule":
                 conn.execute(
                     "UPDATE newsletter_campaigns SET status = 'scheduled', scheduled_for = ?, updated_at = ? WHERE id = ?",
-                    (scheduled_for, utc_now(), campaign_id),
+                    (parsed_sched, utc_now(), campaign_id),
                 )
                 updated = row_to_campaign(conn.execute("SELECT * FROM newsletter_campaigns WHERE id = ?", (campaign_id,)).fetchone())
                 self._send_json(200, {"ok": True, "mode": "scheduled", "campaign": updated})
+                return
+
+            active_cnt = conn.execute(
+                "SELECT COUNT(*) FROM newsletter_subscribers WHERE COALESCE(status, 'active') = 'active'"
+            ).fetchone()[0]
+            if active_cnt == 0:
+                self._send_json(400, {"ok": False, "error": "No active subscribers to send to."})
                 return
 
             qids = queue_newsletter_campaign(conn, campaign_id, scheduled_for=utc_now())
