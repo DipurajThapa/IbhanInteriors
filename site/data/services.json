@@ -4,185 +4,106 @@
       "slug": "full-home-interiors",
       "num": "01",
       "category": "Full Home",
-      "title": "Full 2-BHK & 3-BHK Homes",
-      "tagline": "Every room planned around monsoon humidity, tropical glare, and daily Indian family routines.",
-      "timeline": "10–14 Weeks Turnkey",
-      "climateSpec": "Cross-Ventilation & BWP Cores",
-      "coreMaterial": "IS:710 BWP & Limewash",
+      "title": "Full-Home Interiors for 2 & 3 BHK Flats",
+      "tagline": "Compare design-only drawings for your contractor or full design and build for your 2 or 3 BHK flat in South Kolkata.",
+      "timeline": "10–12 Wks Build (12–16 Wks Total)*",
+      "climateSpec": "Airflow, Storage & Wet-Zone Specs",
+      "coreMaterial": "IS:710 BWP & Specified Hardware",
       "coverImage": "/assets/galleries/full-home-interiors/01.webp",
       "url": "/services/full-home-interiors.html",
-      "climateTips": [
-        { "title": "Cross-Breeze First", "body": "Keep tall wardrobes off window paths so humid summer air moves freely between hall and balcony." },
-        { "title": "Cool Matte Surfaces", "body": "Breathable limewash walls, matte terrazzo flooring, and cotton drapes cut harsh afternoon glare." },
-        { "title": "Elder-Safe Circulation", "body": "Rounded timber edges, glare-free night lighting, and generous clear walkways protect knees and ankles." }
-      ],
-      "deliverables": [
-        "Laser site survey & furniture layout plans",
-        "3D views for living, dining, kitchen & all bedrooms",
-        "Electrical, plumbing & false ceiling working drawings",
-        "Itemized Bill of Quantities (BOQ) locked upfront",
-        "Single-point handover & warranty documentation"
-      ],
       "gallery": [
-        { "src": "/assets/galleries/full-home-interiors/01.webp", "title": "Cross-Ventilated Living Hall", "climate": "Linen seating and jute rug facing greenery-shaded balcony sliders to draw in evening breeze." },
-        { "src": "/assets/galleries/full-home-interiors/02.webp", "title": "Fluted Teak Foyer to Dining", "climate": "Ventilated shoe bench and solid oak 4-seater dining with clear ceiling fan sweep above." },
-        { "src": "/assets/galleries/full-home-interiors/03.webp", "title": "Monsoon-Calm 2-BHK Open Plan", "climate": "Low-sheen plaster walls and cream vitrified stone keep indoor rooms cool and glare-free." },
-        { "src": "/assets/galleries/full-home-interiors/04.webp", "title": "Fluted Screen Zoning", "climate": "Slatted timber partition creates hallway privacy while letting daylight and airflow pass through." },
-        { "src": "/assets/galleries/full-home-interiors/05.webp", "title": "Flush Slatted Bedroom Passage", "climate": "Concealed passage door and warm foot-level corridor sensor lighting for effortless night navigation." },
-        { "src": "/assets/galleries/full-home-interiors/06.webp", "title": "Window Bay Storage Living", "climate": "Built-in window seat drawers maximize 2-BHK storage beneath UPVC insulated casement windows." },
-        { "src": "/assets/galleries/full-home-interiors/07.webp", "title": "Elder-Friendly Family Dining", "climate": "Wide walkways around a rounded teak table paired with ribbed-glass crockery storage." },
-        { "src": "/assets/galleries/full-home-interiors/08.webp", "title": "Monsoon-Safe Entrance Console", "climate": "Moisture-sealed marine ply console over wipe-clean terrazzo flooring right inside the main door." },
-        { "src": "/assets/galleries/full-home-interiors/09.webp", "title": "Warm 3000K Twilight Living", "climate": "Balanced evening floor lamps and bookcase lighting eliminate harsh overhead ceiling glare." }
+        { "src": "/assets/galleries/full-home-interiors/01.webp", "title": "Cross-Ventilated Living & Dining Hall", "climate": "Independent concept: living and dining layout keeping balcony sliders and ceiling fan airflow unobstructed." },
+        { "src": "/assets/galleries/full-home-interiors/02.webp", "title": "Foyer Shoe Bench to 4-Seater Dining", "climate": "Independent concept: fluted teak entrance bench leading cleanly into a compact family dining area." },
+        { "src": "/assets/galleries/full-home-interiors/06.webp", "title": "Window Bay Storage & Lounge", "climate": "Independent concept: built-in window seat drawers maximizing storage beneath apartment casement windows." },
+        { "src": "/assets/galleries/full-home-interiors/09.webp", "title": "Semi-Open Kitchen & Dining Flow", "climate": "Independent concept: breakfast counter connecting modular kitchen storage with the dining table." }
       ]
     },
     {
       "slug": "modular-kitchens",
       "num": "02",
       "category": "Kitchens",
-      "title": "Modular Kitchens",
-      "tagline": "Boiling-water-proof carcasses, stain-resistant quartz, and effortless ventilation for everyday Indian cooking.",
-      "timeline": "4–6 Weeks Ready",
-      "climateSpec": "IS:710 BWP + 2mm PUR",
-      "coreMaterial": "Marine Ply & Hettich",
+      "title": "Modular Kitchens for Kolkata Flats",
+      "tagline": "Plan your kitchen around how you cook, what you store, and practical under-sink moisture protection.",
+      "timeline": "4–6 Wks Post Sign-Off*",
+      "climateSpec": "IS:710 BWP Wet-Zone Carcasses",
+      "coreMaterial": "BWP Ply, Quartz & Soft-Close",
       "coverImage": "/assets/galleries/modular-kitchens/01.webp",
       "url": "/services/modular-kitchens.html",
-      "climateTips": [
-        { "title": "Monsoon-Proof Wet Zone", "body": "Strict IS:710 Boiling Water Proof (BWP) marine plywood around sink traps and dishwashers stops swelling." },
-        { "title": "Turmeric-Safe Worktops", "body": "Non-porous quartz and honed stone resist turmeric, tamarind, hot oil tadka, and daily spice stains." },
-        { "title": "Ducted Heat Extraction", "body": "Straight stainless baffle chimney runs paired with utility balcony cross-drafts clear steam fast." }
-      ],
-      "deliverables": [
-        "Parallel, L-shaped, U-shaped or peninsula zoning",
-        "Ergonomic work-triangle & countertop height calibration",
-        "16A appliance & plumbing point elevation drawings",
-        "IS:710 BWP carcass with 2mm PUR sealed edges",
-        "Hettich / Hafele soft-close drawer & bottle pull-outs"
-      ],
       "gallery": [
-        { "src": "/assets/galleries/modular-kitchens/01.webp", "title": "Taupe & Burma Oak Parallel Kitchen", "climate": "Open utility casement, baffle chimney, and BWP carcasses built for humid cooking zones." },
-        { "src": "/assets/galleries/modular-kitchens/02.webp", "title": "Sage Matte L-Shaped Kitchen", "climate": "Wipe-clean white quartz counter and ventilated sink window keeping natural morning light in." },
-        { "src": "/assets/galleries/modular-kitchens/03.webp", "title": "Compact 2-BHK Wicker Pull-Outs", "climate": "Breathable rattan vegetable baskets prevent onions and potatoes from spoiling in humid weather." },
-        { "src": "/assets/galleries/modular-kitchens/04.webp", "title": "Terracotta Clay & Cream Kitchen", "climate": "Earth-toned matte laminates hide fingerprints better than high-gloss acrylic in busy kitchens." },
-        { "src": "/assets/galleries/modular-kitchens/05.webp", "title": "Fluted Oak Breakfast Peninsula", "climate": "Compact U-shape with cane stools and tall oven tower keeping walkways clear." },
-        { "src": "/assets/galleries/modular-kitchens/06.webp", "title": "Semi-Open Kitchen with Insect Mesh", "climate": "Double-bowl sink beneath pleated mosquito mesh so windows stay open during tropical evenings." },
-        { "src": "/assets/galleries/modular-kitchens/07.webp", "title": "Minimalist Matte Quartz Galley", "climate": "Streamlined handleless drawers and full-height pantry units closing to ceiling soffit." }
+        { "src": "/assets/galleries/modular-kitchens/01.webp", "title": "Parallel Kitchen with Utility Balcony", "climate": "Independent concept: parallel counters, ducted baffle chimney, and IS:710 BWP under-sink cabinetry." },
+        { "src": "/assets/galleries/modular-kitchens/02.webp", "title": "Sage Matte L-Shaped Kitchen", "climate": "Independent concept: L-shaped stone counter with tall appliance unit and ventilated sink window." },
+        { "src": "/assets/galleries/modular-kitchens/03.webp", "title": "Compact 2-BHK Wicker Pull-Outs", "climate": "Independent concept: ventilated wicker drawers for dry vegetables alongside accessible sink plumbing." },
+        { "src": "/assets/galleries/modular-kitchens/04.webp", "title": "Terracotta & Cream L-Shaped Kitchen", "climate": "Independent concept: low-sheen matte shutters, built-in oven tower, and easy-wipe stone counter." },
+        { "src": "/assets/galleries/modular-kitchens/05.webp", "title": "Fluted Timber Breakfast Peninsula", "climate": "Independent concept: U-shaped layout with cane counter stools and clear cooking triangle." },
+        { "src": "/assets/galleries/modular-kitchens/07.webp", "title": "Handleless Parallel Galley Kitchen", "climate": "Independent concept: full-height pantry units and deep soft-close drawers closing to the soffit." }
       ]
     },
     {
       "slug": "wardrobes-storage",
       "num": "03",
       "category": "Storage",
-      "title": "Wardrobes & Storage",
-      "tagline": "Ceiling-height flush wardrobes and breathable cane shutters tailored around seasonal storage and humidity.",
-      "timeline": "3–5 Weeks Execution",
-      "climateSpec": "Zero Dust Lofts & Cane",
-      "coreMaterial": "BWR Ply, Teak & Rattan",
+      "title": "Fitted Wardrobes and Home Storage",
+      "tagline": "Plan shelves, drawers, and hanging space around your inventory, door clearances, and ceiling height.",
+      "timeline": "4–5 Wks Post Sign-Off*",
+      "climateSpec": "Sliding or Hinged + Optional Cane",
+      "coreMaterial": "Calibrated Ply, Laminate & Rattan",
       "coverImage": "/assets/galleries/wardrobes-storage/01.webp",
       "url": "/services/wardrobes-storage.html",
-      "climateTips": [
-        { "title": "Breathable Cane Shutters", "body": "Natural rattan insets allow passive air circulation so folded saris and linens stay fresh in monsoon." },
-        { "title": "Loftless Full-Height Fit", "body": "Extending shutters smoothly to the slab with scribing strips stops top-of-cupboard dust accumulation." },
-        { "title": "Anti-Warp Core Spec", "body": "Tall wardrobe doors above 7 ft use aluminum straightening channels to keep gaps crisp year-round." }
-      ],
-      "deliverables": [
-        "Inventory audit (saris, winter quilts, luggage, shoes)",
-        "Internal compartment & drawer organizer elevation",
-        "Sliding, hinged, or walk-in carcass engineering",
-        "Aluminum door straighteners on full-height shutters",
-        "Built-in dressing mirrors, study desks & lofts"
-      ],
       "gallery": [
-        { "src": "/assets/galleries/wardrobes-storage/01.webp", "title": "Flush Ceiling-Height Wardrobe Wall", "climate": "Eliminates bulky loft protrusions while holding suitcases, winter bedding, and daily wear cleanly." },
-        { "src": "/assets/galleries/wardrobes-storage/02.webp", "title": "Breathable Cane-Inset Teak Doors", "climate": "Passive monsoon ventilation inside clothes storage paired with soft brass pulls." },
-        { "src": "/assets/galleries/wardrobes-storage/03.webp", "title": "Integrated Desk & Linen Tallboy", "climate": "Combined work-from-home desk and overhead document cabinets keeping floor space open." },
-        { "src": "/assets/galleries/wardrobes-storage/04.webp", "title": "Compact Study & Daybed Storage", "climate": "Under-bed deep drawers and wall shelving tailored for multi-purpose guest bedrooms." }
+        { "src": "/assets/galleries/wardrobes-storage/01.webp", "title": "Ceiling-Height Hinged Wardrobe Wall", "climate": "Independent concept: full-height shutters housing suitcases, winter quilts, and daily wear." },
+        { "src": "/assets/galleries/wardrobes-storage/02.webp", "title": "Cane-Inset Teak Wardrobe Doors", "climate": "Independent concept: woven rattan door insets supporting passive airflow in humid months." },
+        { "src": "/assets/galleries/wardrobes-storage/04.webp", "title": "Guest Room Study Desk & Daybed", "climate": "Independent concept: integrated work desk, overhead shelves, and daybed for a multi-use room." }
       ]
     },
     {
       "slug": "false-ceiling-lighting",
       "num": "04",
       "category": "Lighting",
-      "title": "False Ceiling & Lighting",
-      "tagline": "Fan-friendly gypsum ceilings, warm 3000K layered light, and neat AC & wiring concealment for Indian homes.",
-      "timeline": "2–3 Weeks Ceiling & Wire",
-      "climateSpec": "MR Gypsum & Ceiling Fan Safe",
-      "coreMaterial": "Saint-Gobain Gyproc & 3000K LED",
+      "title": "False Ceilings and Lighting",
+      "tagline": "Plan ceiling drops, warm lighting, and switchboards around your ceiling fans, AC routes, and slab height.",
+      "timeline": "2–3 Wks Post Sign-Off*",
+      "climateSpec": "Fan Clearance & Service Access",
+      "coreMaterial": "Gypsum Framing & Layered LED",
       "coverImage": "/assets/galleries/false-ceiling-lighting/01.webp",
       "url": "/services/false-ceiling-lighting.html",
-      "climateTips": [
-        { "title": "Fan-First Downlight Spacing", "body": "Spotlights always sit outside ceiling fan blade arcs so tropical summer airflow never causes strobe flicker." },
-        { "title": "Warm 3000K Layering", "body": "Separating ambient coves, reading sconces, and bright task zones reduces heat output and eye strain." },
-        { "title": "Moisture-Resistant Gypsum", "body": "MR-grade green gypsum boards near balconies and baths resist sagging during prolonged dampness." }
-      ],
-      "deliverables": [
-        "Ceiling reflection plan mapped around ceiling fans & AC grills",
-        "Looping & two-way bedroom bedside switching schedule",
-        "Concealed curtain pelmets and AC cassette/drain paths",
-        "Warm 3000K / neutral 4000K fixture schedule",
-        "Surge-protected concealed wiring checks"
-      ],
       "gallery": [
-        { "src": "/assets/galleries/false-ceiling-lighting/01.webp", "title": "Quiet Architectural Floor & Ambient Glow", "climate": "Soft indirect evening illumination keeps rooms cool visually without harsh ceiling glare." },
-        { "src": "/assets/galleries/false-ceiling-lighting/02.webp", "title": "Foot-Level Passage Motion Coves", "climate": "Low-wattage recessed guide lights illuminate night corridors without waking sleeping children." },
-        { "src": "/assets/galleries/false-ceiling-lighting/03.webp", "title": "Perimeter Cove & Brass Dining Pendant", "climate": "Deep gypsum cove hugs slab edges cleanly so the center stays uncluttered." },
-        { "src": "/assets/galleries/false-ceiling-lighting/04.webp", "title": "Calibrated Bedroom Reading Glow", "climate": "Individual switchable bedside sconces paired with soft overhead ambient dimming." }
+        { "src": "/assets/galleries/false-ceiling-lighting/01.webp", "title": "Perimeter Cove & Curtain Pelmet", "climate": "Independent concept: perimeter gypsum drop preserving central room height and curtain pelmet neatness." },
+        { "src": "/assets/galleries/false-ceiling-lighting/02.webp", "title": "Low-Glare Corridor Footlights", "climate": "Independent concept: recessed passage lighting and low-level wall guide lights for night movement." },
+        { "src": "/assets/galleries/false-ceiling-lighting/03.webp", "title": "Coffered Living Cove & Dining Pendant", "climate": "Independent concept: warm indirect ceiling cove paired with a dedicated dining pendant." },
+        { "src": "/assets/galleries/false-ceiling-lighting/04.webp", "title": "Overhead Pendant & Desk Task Lamp", "climate": "Independent concept: separate ambient ceiling light and focused desk lamp for work and reading." }
       ]
     },
     {
       "slug": "home-renovation",
       "num": "05",
       "category": "Renewal",
-      "title": "Home Renovation & Bathrooms",
-      "tagline": "Thorough waterproofing, dry-wet glass bathrooms, modern wiring, and fresh finishes for older flats.",
-      "timeline": "6–10 Weeks Phased",
-      "climateSpec": "Dual-Coat Waterproofing",
-      "coreMaterial": "Crystalline Sealant & Anti-Skid Stone",
+      "title": "Home and Bathroom Renovation",
+      "tagline": "Start with a review of dampness, plumbing, drainage, and wiring before agreeing renovation work.",
+      "timeline": "6–10 Wks Phased*",
+      "climateSpec": "Waterproofing & Plumbing Review",
+      "coreMaterial": "Membrane Seal, Tile & BWP Vanity",
       "coverImage": "/assets/galleries/home-renovation/01.webp",
       "url": "/services/home-renovation.html",
-      "climateTips": [
-        { "title": "Two-Coat Wet Area Seal", "body": "Bathrooms and balcony thresholds receive elastomeric waterproofing turned 12 inches up walls before tiling." },
-        { "title": "Dry-Wet Shower Glass", "body": "Clear toughened glass partitions keep splashes inside the shower zone so floors and vanities stay dry." },
-        { "title": "R10 Anti-Skid Floor Matte", "body": "Matte terrazzo and stone-textured floor tiles stay safe underfoot even when wet for elders." }
-      ],
-      "deliverables": [
-        "Dampness, plumbing & tile slope diagnostic audit",
-        "Electrical rewiring with MCB load balancing",
-        "Waterproofing flood-test before laying new tiles",
-        "Dry-wet bathroom remodeling & floating BWP vanities",
-        "Low-VOC limewash / emulsion painting & deep clean"
-      ],
       "gallery": [
-        { "src": "/assets/galleries/home-renovation/01.webp", "title": "Frameless Glass & Floating Teak Bath", "climate": "Clear dry-wet barrier protects teak vanity from moisture while making compact baths feel wide." },
-        { "src": "/assets/galleries/home-renovation/02.webp", "title": "Warm Stone Spa Bath Upgrade", "climate": "Anti-skid matte tiles, concealed cistern, and warm backlit mirror niche for low maintenance." },
-        { "src": "/assets/galleries/home-renovation/03.webp", "title": "Refreshed Plastered Bedroom Renewal", "climate": "Rewired walls, leveled floors, and custom teak headboard transforming a 15-year-old apartment." }
+        { "src": "/assets/galleries/home-renovation/01.webp", "title": "Dry-Wet Glass Partition & Floating Vanity", "climate": "Independent concept: toughened shower partition helping keep splashes away from the vanity zone." },
+        { "src": "/assets/galleries/home-renovation/02.webp", "title": "Matte Tile & Backlit Mirror Bath Upgrade", "climate": "Independent concept: matte textured floor tiles, concealed cistern, and elevated BWP vanity storage." }
       ]
     },
     {
       "slug": "living-balcony-pooja",
       "num": "06",
       "category": "Living & Pooja",
-      "title": "Living, Balcony & Pooja",
-      "tagline": "Tactile fluted walls, shaded teak balcony sit-outs, and serene mandir corners proportioned for daily life.",
-      "timeline": "3–6 Weeks Focused",
-      "climateSpec": "Weather-Treated Teak & Cane",
-      "coreMaterial": "Seasoned Teak, Veneer & Stone",
+      "title": "Living Rooms, Balconies and Pooja Units",
+      "tagline": "Update a living room TV unit, plan sheltered balcony seating, or add a dedicated pooja unit with storage.",
+      "timeline": "3–6 Wks Post Sign-Off*",
+      "climateSpec": "Exposure, Drainage & Storage",
+      "coreMaterial": "Teak Veneer, BWP Ply & Stone",
       "coverImage": "/assets/galleries/living-balcony-pooja/01.webp",
       "url": "/services/living-balcony-pooja.html",
-      "climateTips": [
-        { "title": "Drainage-Slatted Teak Deck", "body": "Gapped treated-teak balcony tiles dry fast after monsoon squalls and feel cool on bare feet." },
-        { "title": "Heat-Safe Pooja Ventilation", "body": "Openable side slats or brass jali panels disperse agarbatti and diya warmth without staining wood." },
-        { "title": "Washable Natural Textiles", "body": "Breathable cotton-linen cushion covers zip off easily for humid-weather laundering." }
-      ],
-      "deliverables": [
-        "Fluted TV unit with concealed router & set-top box bays",
-        "Vastu-aligned / quiet mandir niche with drawer for diyas",
-        "All-weather balcony flooring, planter box & lighting",
-        "Dining crockery sideboard with fluted glass doors"
-      ],
       "gallery": [
-        { "src": "/assets/galleries/living-balcony-pooja/01.webp", "title": "Teak-Decked Monsoon Balcony Sit-Out", "climate": "Slatted drained timber decking and weatherproof cane armchair shaded from midday glare." },
-        { "src": "/assets/galleries/living-balcony-pooja/03.webp", "title": "Sunlit Lounge & Terracotta Balance", "climate": "Natural upholstery paired with breathable wooden armchairs for afternoon reading." },
-        { "src": "/assets/galleries/living-balcony-pooja/04.webp", "title": "Calm Entry & Pooja Sideboard Vignette", "climate": "Warm natural finishes and tactile ceramics creating a peaceful arrival pause." }
+        { "src": "/assets/galleries/living-balcony-pooja/01.webp", "title": "Slatted Timber Balcony Sit-Out", "climate": "Independent concept: sheltered balcony deck and cane seating planned around rain exposure and floor drainage." },
+        { "src": "/assets/galleries/living-balcony-pooja/03.webp", "title": "Living Room Fluted TV Unit & Lounge", "climate": "Independent concept: custom teak media console with concealed cable bay and slatted dining divider." },
+        { "src": "/assets/galleries/living-balcony-pooja/04.webp", "title": "Illuminated Crockery & Sacred Niche Sideboard", "climate": "Independent concept: warm backlit teak and ribbed-glass storage unit paired with a dedicated display/prayer shelf." }
       ]
     }
   ]

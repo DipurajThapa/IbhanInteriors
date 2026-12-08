@@ -762,6 +762,93 @@ class AuditRegressionTest(unittest.TestCase):
                 if proc2.stderr:
                     proc2.stderr.close()
 
+    def test_14_appointment_booking_fields(self) -> None:
+        code, res = self._request(
+            "POST",
+            "/api/enquiries",
+            {
+                "name": "Appointment Client",
+                "phone": "9830011223",
+                "project_location": "Lake Gardens",
+                "brief": "3 BHK consultation booking",
+                "appointment_date": "2026-12-20",
+                "appointment_slot": "04:00 PM – 05:00 PM",
+            },
+        )
+        self.assertEqual(code, 201)
+        self.assertEqual(res.get("appointment_date"), "2026-12-20")
+        self.assertEqual(res.get("appointment_slot"), "04:00 PM – 05:00 PM")
+
+        _, leads = self._request("GET", "/api/crm/leads", headers=self._staff_headers())
+        by_id = {l["id"]: l for l in leads["leads"]}
+        lead = by_id[res["lead_id"]]
+        self.assertEqual(lead.get("appointment_date"), "2026-12-20")
+        self.assertEqual(lead.get("appointment_slot"), "04:00 PM – 05:00 PM")
+
+        bad_code, _ = self._request(
+            "POST",
+            "/api/enquiries",
+            {
+                "name": "Bad Date Client",
+                "phone": "9830011224",
+                "project_location": "Behala",
+                "brief": "2 BHK consultation",
+                "appointment_date": "20-12-2026",
+            },
+        )
+        self.assertEqual(bad_code, 400)
+
+    def test_15_blog_ssr_canonical_404_and_unique_galleries(self) -> None:
+        create_code, created = self._request(
+            "POST",
+            "/api/cms/posts",
+            {
+                "slug": "3bhk-interior-cost-guide",
+                "title": "What affects the cost of a 3-BHK interior in Kolkata?",
+                "subtitle": "Compare 3-BHK estimates by floor plan, scope, and materials.",
+                "excerpt": "Compare 3-BHK interior estimates with non-binding ballparks.",
+                "category": "Budget & Planning",
+                "status": "published",
+                "blocks": [
+                    {
+                        "type": "callout",
+                        "title": "Pricing Disclaimer · Subjective & Project-Specific",
+                        "body": "All rupee ranges in this guide are wide, non-binding illustrative ballparks.",
+                    }
+                ],
+            },
+            headers=self._staff_headers(),
+        )
+        self.assertIn(create_code, (200, 201))
+        slug = created["post"]["slug"]
+
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"{self.base_url}/blog.html?post={slug}", timeout=5) as r:
+            self.assertEqual(r.status, 200)
+            html_body = r.read().decode("utf-8")
+        self.assertIn(
+            f'<link rel="canonical" href="https://ibhaninteriors.com/blog.html?post={slug}"',
+            html_body,
+        )
+        self.assertIn("<title>What affects the cost of a 3-BHK interior in Kolkata? | Ibhan Interiors</title>", html_body)
+        self.assertIn('"@type": "Article"', html_body)
+        self.assertIn("Pricing Disclaimer", html_body)
+        self.assertIn("Dipuraj Thapa", html_body)
+
+        try:
+            opener.open(f"{self.base_url}/blog.html?post=nonexistent-slug-xyz", timeout=5)
+            self.fail("Expected 404 for unknown blog slug")
+        except urllib.error.HTTPError as err:
+            self.assertEqual(err.code, 404)
+            err.close()
+
+        svc_code, svc_data = self._request("GET", "/api/services")
+        self.assertEqual(svc_code, 200)
+        services = svc_data.get("services", [])
+        self.assertEqual(len(services), 6)
+        all_srcs = [item["src"] for s in services for item in s.get("gallery", [])]
+        self.assertEqual(len(all_srcs), len(set(all_srcs)), "Duplicate gallery image paths detected")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -277,6 +277,8 @@ def init_db() -> None:
                 brief TEXT NOT NULL,
                 budget_range TEXT DEFAULT '',
                 target_start_date TEXT DEFAULT '',
+                appointment_date TEXT DEFAULT '',
+                appointment_slot TEXT DEFAULT '',
                 stage TEXT NOT NULL DEFAULT 'New',
                 next_followup_date TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
@@ -433,6 +435,8 @@ def init_db() -> None:
             ("submitted_name", "TEXT DEFAULT ''"),
             ("submitted_phone", "TEXT DEFAULT ''"),
             ("submitted_email", "TEXT DEFAULT ''"),
+            ("appointment_date", "TEXT DEFAULT ''"),
+            ("appointment_slot", "TEXT DEFAULT ''"),
         ):
             _ensure_column(conn, "enquiries", col, col_def)
         for col, col_def in (
@@ -457,6 +461,7 @@ def init_db() -> None:
             CONTENT_PATH.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(SEED_CONTENT_PATH, CONTENT_PATH)
         seed_blog_posts_if_empty(conn)
+        reconcile_starter_blog_posts_v2(conn)
         seed_automation_if_empty(conn)
     get_staff_password()
     get_session_secret()
@@ -487,6 +492,127 @@ def row_to_post(row: sqlite3.Row) -> dict[str, Any]:
     }
 
 
+STARTER_BLOG_POSTS: list[dict[str, Any]] = [
+    {
+        "slug": "3bhk-interior-cost-guide",
+        "title": "What affects the cost of a 3-BHK interior in Kolkata?",
+        "subtitle": "Compare 3-BHK interior estimates by floor plan, room scope, and material choices — with illustrative Kolkata ballparks and what to check in a written quote.",
+        "category": "Budget & Planning",
+        "tags": ["3 BHK Interior Cost", "BOQ Planning", "Kolkata Home Interiors"],
+        "status": "published",
+        "read_time": "5 min read",
+        "published_at": "2026-12-08",
+        "cover_image": "/assets/stills/01_living_dining.webp",
+        "cover_caption": "Independent concept visual: proposed 3-BHK living and dining layout used to illustrate room-by-room scope planning.",
+        "excerpt": "Compare 3-BHK interior estimates by room, materials, and scope, with wide non-binding Kolkata ballparks and a written BOQ checklist.",
+        "blocks": [
+            {
+                "type": "callout",
+                "title": "Pricing Disclaimer · Subjective & Project-Specific",
+                "body": "All rupee ranges in this guide are wide, non-binding illustrative ballparks for South Kolkata flats. Actual project cost is subjective and changes with your floor-plan measurements, rooms included, material and hardware grades, civil/electrical condition, and the scope agreed in your written quote."
+            },
+            {
+                "type": "text",
+                "heading": "1. Start From Your Floor Plan, Not Brochure Area",
+                "body": "Two 3-BHK flats can need very different work. Brochure super built-up area includes lobbies, shafts, and thick walls, whereas interior joinery, false ceilings, and painting depend on actual room dimensions and wall elevations. Ask for a Bill of Quantities (BOQ) — a plain room-by-room list of items, dimensions, materials, and rates — measured from your floor plan and site check."
+            },
+            {
+                "type": "image",
+                "url": "/assets/stills/03_kitchen.webp",
+                "caption": "Independent concept visual: parallel modular kitchen planned around sink, hob, and appliance zones."
+            },
+            {
+                "type": "text",
+                "heading": "2. Illustrative 3-BHK Cost Ballparks in Kolkata (Non-Binding)",
+                "body": "For initial homeowner orientation only: essential 3-BHK modular work (a functional modular kitchen, bedroom wardrobes, basic TV unit, and core electrical/lighting points) often falls in a wide illustrative ballpark of ₹8.5L to ₹13L+. Comprehensive full-home fit-outs adding custom living-dining storage, false ceilings, quartz counters, bathroom upgrades, and painting often span ₹13L to ₹24L+ or higher. These figures are illustrative examples, not package rates — your written quote can be lower or higher depending on rooms and finishes selected."
+            },
+            {
+                "type": "text",
+                "heading": "3. Materials, Joinery & Quote Inclusions to Compare",
+                "body": "Factory-finished modular cabinets work cleanly for kitchens and straight wardrobes, while on-site carpentry helps around uneven beams, pooja units, or custom wall panelling. When comparing two quotes, check whether IS:710 BWP marine plywood is specified for wet sink and vanity carcasses, which hardware models (such as Hettich or Blum) are listed, and whether appliances, loose furniture, civil/plumbing work, painting, and applicable taxes are included or priced separately."
+            },
+            {
+                "type": "checklist",
+                "heading": "What to Check Before Approving a Written Quote",
+                "items": [
+                    "Share your floor plan, locality, and priority rooms first (plus a rough budget if you have one).",
+                    "Confirm board grade, shutter finish, edge sealing, and hardware brand are listed per room.",
+                    "Check clear inclusions and exclusions for civil work, painting, appliances, loose furniture, and taxes.",
+                    "Align payment stages with clear design, delivery, and installation milestones."
+                ]
+            }
+        ]
+    },
+    {
+        "slug": "apartment-handover-checklist",
+        "title": "What to check at flat handover before interiors begin",
+        "subtitle": "Walk through your flat with the floor plan, record drainage, electrical, and measurement issues, and share photos before finalizing interior drawings.",
+        "category": "Handover Prep",
+        "tags": ["Flat Handover", "Site Inspection", "Apartment Checklist"],
+        "status": "published",
+        "read_time": "4 min read",
+        "published_at": "2026-12-08",
+        "cover_image": "/assets/stills/07_bathroom.webp",
+        "cover_caption": "Independent concept visual: bathroom dry-wet partition and vanity planned after checking drainage and plumbing access.",
+        "excerpt": "Record issues with doors, windows, drains, electrical points, AC routes, and room measurements before finalizing your flat's interior drawings.",
+        "blocks": [
+            {
+                "type": "text",
+                "heading": "1. Walk Through Your Flat With the Floor Plan",
+                "body": "Before finalizing interior drawings or ordering woodwork, walk through every room with your builder floor plan. Note anything that needs attention, take dated photos, and share the snag list with both the builder's handover team and your interior designer so civil or plumbing fixes happen before cabinets arrive."
+            },
+            {
+                "type": "image",
+                "url": "/assets/godrej-se7en-3bhk-plan.webp",
+                "caption": "Independent 3-BHK concept floor plan showing room circulation, wet zones, and furniture clearances."
+            },
+            {
+                "type": "checklist",
+                "heading": "6 Practical Checks at Flat Handover",
+                "items": [
+                    "1. Check doors, windows, locks, and balcony sliding tracks for smooth closing and rain sealing.",
+                    "2. Run taps and check bathroom, utility, and balcony floor drainage plus any signs of wall dampness.",
+                    "3. Note electrical switchboards, DB labelling, and plumbing points — confirm heavy-appliance socket ratings with a qualified electrician.",
+                    "4. Check AC copper-pipe sleeves, outdoor ledge access, and condensate drain routes before planning false ceilings.",
+                    "5. Measure wall lengths, beam drops, and ceiling heights to compare against your drawing dimensions.",
+                    "6. Send a dated list of snags and photos to the builder or society office before interior work starts."
+                ]
+            }
+        ]
+    },
+    {
+        "slug": "bwp-plywood-modular-kitchen",
+        "title": "How to choose cabinet materials for a humid kitchen",
+        "subtitle": "Compare core boards, edge sealing, and hardware for under-sink cabinets, base units, and dry overhead storage in Kolkata flats.",
+        "category": "Materials & Finishes",
+        "tags": ["BWP Plywood", "Modular Kitchen", "Kitchen Materials"],
+        "status": "published",
+        "read_time": "4 min read",
+        "published_at": "2026-12-08",
+        "cover_image": "/assets/stills/03_kitchen.webp",
+        "cover_caption": "Independent concept visual: modular kitchen layout separating wet sink cabinetry from dry overhead storage.",
+        "excerpt": "Compare IS:710 BWP plywood, HDHMR, and particle board by kitchen zone, and learn which edge-sealing and fitting details to verify in your quote.",
+        "blocks": [
+            {
+                "type": "text",
+                "heading": "1. Check the Under-Sink and Wet Base Cabinets First",
+                "body": "Under-sink cabinets and wet base units face regular splashes, humid air, and occasional pipe leaks. Ask your designer which core board is specified for wet carcasses, how cut edges around sink and hob cut-outs are sealed, and how you will reach traps and valves for routine plumbing maintenance."
+            },
+            {
+                "type": "callout",
+                "title": "Comparing Core Boards by Kitchen Zone",
+                "body": "IS:710 BWP (Boiling Water Proof) marine-grade plywood is suited to under-sink units, wet base carcasses, and bathroom vanities. HDHMR (high-density moisture-resistant fibreboard) is commonly chosen for smooth painted, acrylic, or laminate shutters and dry overhead cabinets. Standard particle board is best avoided in wet or damp zones."
+            },
+            {
+                "type": "text",
+                "heading": "2. Edge Sealing, Hardware & Care Details to Confirm",
+                "body": "Machine-applied PVC/ABS edge-band tape bonded with moisture-resistant adhesive helps protect exposed board edges from steam and wiping moisture. Pair durable boards with soft-close hinges and drawer channels (such as Hettich or Blum), keep sink silicone joints maintained, and allow airflow in utility cabinets."
+            }
+        ]
+    }
+]
+
+
 def seed_blog_posts_if_empty(conn: sqlite3.Connection) -> None:
     seeded = conn.execute("SELECT value FROM app_meta WHERE key = 'blog_seed_completed'").fetchone()
     if seeded is not None and seeded[0] == "1":
@@ -497,123 +623,7 @@ def seed_blog_posts_if_empty(conn: sqlite3.Connection) -> None:
         conn.commit()
         return
     now = utc_now()
-    seeds = [
-        {
-            "slug": "3bhk-interior-cost-guide",
-            "title": "What affects the cost of a 3-BHK home interior?",
-            "subtitle": "How to read carpet area quotes, choose moisture-proof core materials, and lock an honest itemized budget before work begins.",
-            "category": "Budget & Planning",
-            "tags": ["3 BHK Interior Cost", "BOQ Planning", "Monsoon Materials"],
-            "status": "published",
-            "read_time": "5 min read",
-            "published_at": "2026-12-01",
-            "cover_image": "/assets/stills/01_living_dining.webp",
-            "cover_caption": "Warm teak joinery, cream terrazzo floors, and breathable limewash inside a 3-BHK apartment concept.",
-            "excerpt": "Clear, honest answers on carpet area vs super built-up area, monsoon-proof plywood, realistic budgets, and avoiding surprises.",
-            "blocks": [
-                {
-                    "type": "text",
-                    "heading": "1. Carpet Area vs Super Built-Up Area",
-                    "body": "Most apartment brochures quote 1,450 to 1,750 sq ft Super Built-Up Area, while your usable floor area inside the walls is around 1,050 to 1,350 sq ft. Always ask for an itemized Bill of Quantities (BOQ) measured on actual wall, wardrobe, and kitchen elevations rather than vague per-sq-ft package guesses."
-                },
-                {
-                    "type": "image",
-                    "url": "/assets/stills/03_kitchen.webp",
-                    "caption": "Parallel BWP marine plywood kitchen with non-porous white quartz counter built for daily Indian cooking."
-                },
-                {
-                    "type": "text",
-                    "heading": "2. Factory Finish vs Custom On-Site Woodwork",
-                    "body": "Precision factory-finished modular kitchens and wardrobes offer crisp PUR edge-banding against coastal moisture. Custom on-site woodwork remains essential for living room TV walls, uneven structural beams, and pooja niches. Pairing both delivers clean aesthetics without inflating cost."
-                },
-                {
-                    "type": "callout",
-                    "title": "Monsoon Material Rule",
-                    "body": "Specify certified IS:710 Boiling Water Proof (BWP) plywood around kitchen sinks, hob bases, and bathroom vanities with genuine Hettich or Hafele soft-close hinges. It adds roughly 10% upfront and prevents swollen shutters two monsoons later."
-                },
-                {
-                    "type": "text",
-                    "heading": "3. Realistic 3-BHK Budget Bands",
-                    "body": "Essential woodwork (parallel or L-shaped kitchen, three wardrobes, TV unit, basic false ceiling, and painting) typically sits between ₹7.5L and ₹11L. Complete turnkey homes with fluted teak accents, quartz counters, layered warm 3000K lighting, and soft furnishings range from ₹12L to ₹20L+."
-                },
-                {
-                    "type": "checklist",
-                    "heading": "Before Paying Your First Token Amount",
-                    "items": [
-                        "Insist on an itemized BOQ naming ply grade, laminate brand, and hardware model numbers.",
-                        "Confirm clear single-point accountability for schedule, quality checks, and final handover.",
-                        "Match payment milestones to verifiable site progress rather than heavy upfront advances."
-                    ]
-                }
-            ]
-        },
-        {
-            "slug": "apartment-handover-checklist",
-            "title": "6 Checks Before Starting Interiors in a Newly Handed-Over Flat",
-            "subtitle": "Catch wet-area slopes, concealed pipe leaks, and electrical load gaps before bringing woodwork onto site.",
-            "category": "Handover Prep",
-            "tags": ["Flat Handover", "Waterproofing", "Apartment Checklist"],
-            "status": "published",
-            "read_time": "4 min read",
-            "published_at": "2026-11-18",
-            "cover_image": "/assets/stills/07_bathroom.webp",
-            "cover_caption": "Dry-wet shower glass separation and floating teak vanity after checking wet-area slopes.",
-            "excerpt": "Check bathroom tile slopes, AC drain lines, 16A kitchen points, and wall straightness before woodwork material enters your home.",
-            "blocks": [
-                {
-                    "type": "text",
-                    "heading": "1. Test Bathroom Slopes & Concealed Piping",
-                    "body": "Run every tap and floor trap for ten minutes before bringing plywood or gypsum on site. Rectifying a backward floor slope or slow trap seepage after fitting vanity cabinets costs twice as much and delays move-in."
-                },
-                {
-                    "type": "image",
-                    "url": "/assets/godrej-se7en-3bhk-plan.webp",
-                    "caption": "Mapping electrical, plumbing, and circulation paths on the floor plan before cabinet fabrication."
-                },
-                {
-                    "type": "checklist",
-                    "heading": "Day-One Handover Walkthrough List",
-                    "items": [
-                        "Pond bathrooms for 10 minutes to verify positive drainage toward floor traps.",
-                        "Confirm dedicated 16A power points for chimney, hob, microwave, fridge, and RO purifier.",
-                        "Check AC copper pipe sleeves and condensate drain outlets before false ceiling framing.",
-                        "Test window sliding tracks and balcony parapet slopes for rainproofing."
-                    ]
-                }
-            ]
-        },
-        {
-            "slug": "bwp-plywood-modular-kitchen",
-            "title": "BWP Plywood vs HDHMR & Particle Board for Humid Kitchens",
-            "subtitle": "A practical guide to keeping shutters alignment-true and mould-free through Indian summers and heavy monsoon humidity.",
-            "category": "Materials & Finishes",
-            "tags": ["BWP Plywood", "Modular Kitchen", "Indian Climate"],
-            "status": "published",
-            "read_time": "4 min read",
-            "published_at": "2026-11-05",
-            "cover_image": "/assets/stills/05_second_bedroom.webp",
-            "cover_caption": "Breathable rattan-inset teak wardrobes paired with moisture-resistant core boards.",
-            "excerpt": "How coastal humidity affects under-sink cabinets, shutters, and tall pantry carcasses, and where IS:710 BWP marine ply pays off.",
-            "blocks": [
-                {
-                    "type": "text",
-                    "heading": "1. Why Particle Board Fails Near Wet Kitchen Sinks",
-                    "body": "High ambient humidity and minor trap condensation swell particle board around wet counters within 18 months, loosening hinge screws and warping drawer alignment."
-                },
-                {
-                    "type": "callout",
-                    "title": "Smart Zone Split",
-                    "body": "Use certified IS:710 BWP marine ply for under-sink carcasses, bottom cabinets, and bathroom vanities, while high-density HDHMR offers smooth paint or membrane finishes on dry overhead units."
-                },
-                {
-                    "type": "text",
-                    "heading": "2. Ventilation & Edge-Banding Details",
-                    "body": "Specify 2mm PUR edge-banding on all exposed carcass panels and consider cane or louvered inserts in utility/bedroom shutters so stored linens stay fresh through damp months."
-                }
-            ]
-        }
-    ]
-    for post in seeds:
+    for post in STARTER_BLOG_POSTS:
         conn.execute(
             """
             INSERT INTO blog_posts (
@@ -638,6 +648,40 @@ def seed_blog_posts_if_empty(conn: sqlite3.Connection) -> None:
             ),
         )
     conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('blog_seed_completed', '1')")
+    conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('blog_audit_2026_12_v2', '1')")
+    conn.commit()
+
+
+def reconcile_starter_blog_posts_v2(conn: sqlite3.Connection) -> None:
+    migrated = conn.execute("SELECT value FROM app_meta WHERE key = 'blog_audit_2026_12_v2'").fetchone()
+    if migrated is not None and migrated[0] == "1":
+        return
+    now = utc_now()
+    for post in STARTER_BLOG_POSTS:
+        conn.execute(
+            """
+            UPDATE blog_posts
+               SET title = ?, subtitle = ?, category = ?, tags_json = ?,
+                   read_time = ?, published_at = ?, cover_image = ?,
+                   cover_caption = ?, excerpt = ?, blocks_json = ?, updated_at = ?
+             WHERE slug = ?
+            """,
+            (
+                post["title"],
+                post["subtitle"],
+                post["category"],
+                json.dumps(post["tags"], ensure_ascii=False),
+                post["read_time"],
+                post["published_at"],
+                post["cover_image"],
+                post["cover_caption"],
+                post["excerpt"],
+                json.dumps(post["blocks"], ensure_ascii=False),
+                now,
+                post["slug"],
+            ),
+        )
+    conn.execute("INSERT OR REPLACE INTO app_meta (key, value) VALUES ('blog_audit_2026_12_v2', '1')")
     conn.commit()
 
 
@@ -1742,6 +1786,8 @@ def queue_owner_notification(
         f"Project Location: {lead_payload['project_location']}\n"
         f"Budget (Optional): {lead_payload.get('budget_range') or 'Not specified'}\n"
         f"Target Start (Optional): {lead_payload.get('target_start_date') or 'Not specified'}\n"
+        f"Appointment Date (Optional): {lead_payload.get('appointment_date') or 'Not specified'}\n"
+        f"Appointment Slot (Optional): {lead_payload.get('appointment_slot') or 'Not specified'}\n"
         f"Brief: {lead_payload['brief']}\n"
         f"Source Channel: {lead_payload['source_channel']}\n"
         f"Landing Page: {lead_payload.get('landing_page') or '/'}\n"
@@ -2198,6 +2244,14 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._handle_get_outbox_email(int(m_outbox.group(1)))
             return
 
+        if parsed.path == "/api/services":
+            svc_path = SITE_DIR / "data" / "services.json"
+            if svc_path.exists():
+                self._send_json(200, json.loads(svc_path.read_text(encoding="utf-8")))
+            else:
+                self._send_json(200, {"services": []})
+            return
+
         if parsed.path == "/api/content":
             if CONTENT_PATH.exists():
                 data = json.loads(CONTENT_PATH.read_text(encoding="utf-8"))
@@ -2230,6 +2284,10 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         m_post = re.match(r"^/api/cms/posts/([^/]+)$", parsed.path)
         if m_post:
             self._handle_get_cms_post(m_post.group(1))
+            return
+
+        if norm_path == "/blog.html":
+            self._handle_get_blog_html(parsed.query)
             return
 
         super().do_GET()
@@ -2452,6 +2510,8 @@ class IbhanHandler(SimpleHTTPRequestHandler):
 
         budget_range = str(data.get("budget_range", "")).strip()
         target_start_date = str(data.get("target_start_date", "")).strip()
+        appointment_date = str(data.get("appointment_date", "")).strip()
+        appointment_slot = str(data.get("appointment_slot", "")).strip()[:60]
         submission_id = str(data.get("submission_id", "")).strip() or str(uuid.uuid4())
         landing_page = str(data.get("landing_page", "/")).strip()
         cta_source = str(data.get("cta_source", "")).strip()
@@ -2479,6 +2539,8 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             field_errors["budget_range"] = "Please enter a valid budget range."
         if target_start_date and not is_valid_date_str(target_start_date, allow_year_month=True):
             field_errors["target_start_date"] = "Target start date must be YYYY-MM-DD or YYYY-MM."
+        if appointment_date and not is_valid_date_str(appointment_date, allow_year_month=False):
+            field_errors["appointment_date"] = "Appointment date must be YYYY-MM-DD."
 
         if field_errors:
             self._send_json(
@@ -2503,6 +2565,8 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             "brief": brief,
             "budget_range": budget_range,
             "target_start_date": target_start_date,
+            "appointment_date": appointment_date,
+            "appointment_slot": appointment_slot,
             "source_channel": source_channel,
             "landing_page": landing_page,
             "utm_campaign": utm_campaign,
@@ -2542,12 +2606,12 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 """
                 INSERT INTO enquiries (
                     submission_id, contact_id, audience_tag, project_location, brief,
-                    budget_range, target_start_date, stage, next_followup_date, notes,
+                    budget_range, target_start_date, appointment_date, appointment_slot, stage, next_followup_date, notes,
                     landing_page, cta_source, utm_source, utm_medium, utm_campaign,
                     referrer, source_channel, lead_score, priority, assigned_step,
                     deal_value, submitted_name, submitted_phone, submitted_email,
                     created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'New', ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Welcome & Discovery', ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Welcome & Discovery', ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     submission_id,
@@ -2557,6 +2621,8 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                     brief,
                     budget_range,
                     target_start_date,
+                    appointment_date,
+                    appointment_slot,
                     sla_date,
                     landing_page,
                     cta_source,
@@ -2662,6 +2728,8 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 "priority": priority,
                 "audience_tag": audience_tag,
                 "source_channel": source_channel,
+                "appointment_date": appointment_date,
+                "appointment_slot": appointment_slot,
             },
         )
 
@@ -3322,6 +3390,240 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._send_json(404, {"error": "Post not found"})
             return
         self._send_json(200, {"post": row_to_post(row)})
+
+    def _render_blog_block_html(self, block: dict[str, Any], idx: int) -> str:
+        btype = str(block.get("type") or "")
+        if btype == "text":
+            heading = html.escape(str(block.get("heading") or ""))
+            paras = [
+                f'<p style="color: var(--ink-muted); margin-top: 8px;">{html.escape(p.strip())}</p>'
+                for p in str(block.get("body") or "").split("\n")
+                if p.strip()
+            ]
+            return f'<section id="sec-{idx}"><h3>{heading}</h3>{"".join(paras)}</section>'
+        if btype == "image":
+            url = html.escape(str(block.get("url") or ""))
+            cap = html.escape(str(block.get("caption") or ""))
+            cap_html = f"<figcaption>{cap}</figcaption>" if cap else ""
+            return (
+                f'<figure class="blog-figure">'
+                f'<img src="{url}" loading="lazy" decoding="async" alt="{cap or "Guide visual"}" />'
+                f"{cap_html}</figure>"
+            )
+        if btype == "callout":
+            title = html.escape(str(block.get("title") or "Planning Note"))
+            body = html.escape(str(block.get("body") or ""))
+            return f'<aside class="blog-callout"><h4>{title}</h4><p style="color: var(--ib-ink);">{body}</p></aside>'
+        if btype == "checklist":
+            heading = html.escape(str(block.get("heading") or "Checklist"))
+            items = block.get("items") if isinstance(block.get("items"), list) else []
+            li_html = "".join(
+                f"<li><span>{html.escape(str(it))}</span></li>" for it in items
+            )
+            return (
+                f'<div class="blog-callout" style="background: #fff; border-left-color: var(--ib-sapphire);">'
+                f'<h4 style="color: var(--ib-sapphire);">{heading}</h4>'
+                f'<ul style="list-style:none; display:grid; gap:8px; margin-top:10px;">{li_html}</ul></div>'
+            )
+        return ""
+
+    def _handle_get_blog_html(self, query_str: str) -> None:
+        tpl_path = SITE_DIR / "blog.html"
+        if not tpl_path.exists():
+            self._send_json(404, {"error": "blog.html not found"})
+            return
+        page_html = tpl_path.read_text(encoding="utf-8")
+        qs = parse_qs(query_str)
+        requested_slug = (qs.get("post") or [""])[0].strip()
+        is_preview = (qs.get("preview") or [""])[0].strip() == "1"
+        is_staff = self._is_authenticated()
+
+        with db_conn() as conn:
+            pub_rows = conn.execute(
+                "SELECT * FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC, id DESC"
+            ).fetchall()
+            pub_posts = [row_to_post(r) for r in pub_rows]
+            target_post: dict[str, Any] | None = None
+            if requested_slug:
+                row = conn.execute("SELECT * FROM blog_posts WHERE slug = ?", (requested_slug,)).fetchone()
+                if row is not None and (row["status"] == "published" or (is_preview and is_staff)):
+                    target_post = row_to_post(row)
+
+        if requested_slug and target_post is None:
+            not_found_html = (
+                "<!doctype html><html lang='en'><head><meta charset='utf-8'/>"
+                "<meta name='viewport' content='width=device-width, initial-scale=1'/>"
+                "<meta name='robots' content='noindex'/>"
+                "<title>Guide Not Found | Ibhan Interiors</title>"
+                "<link rel='stylesheet' href='/css/styles.css'/></head>"
+                "<body><main class='section'><div class='container'><h1>Guide not found</h1>"
+                "<p style='margin-top:10px;'>That planning guide does not exist or is not published.</p>"
+                "<p style='margin-top:16px;'><a class='btn btn--solid btn--card' href='/blog.html'>Browse All Planning Guides</a></p>"
+                "</div></main></body></html>"
+            )
+            self._send_html(404, not_found_html)
+            return
+
+        if target_post is not None:
+            slug_enc = urllib.parse.quote(target_post["slug"], safe="")
+            canonical_url = f"https://ibhaninteriors.com/blog.html?post={slug_enc}"
+            full_title = f"{target_post['title']} | Ibhan Interiors"
+            desc = target_post["excerpt"] or target_post["subtitle"] or target_post["title"]
+            img_url = (
+                f"https://ibhaninteriors.com{target_post['cover_image']}"
+                if target_post.get("cover_image", "").startswith("/")
+                else (target_post.get("cover_image") or "https://ibhaninteriors.com/assets/brand/share-image-1200x630.png")
+            )
+            page_html = re.sub(
+                r"<title>.*?</title>",
+                f"<title>{html.escape(full_title)}</title>",
+                page_html,
+                count=1,
+                flags=re.DOTALL,
+            )
+            page_html = re.sub(
+                r'<meta name="description" content="[^"]*"\s*/>',
+                f'<meta name="description" content="{html.escape(desc, quote=True)}" />',
+                page_html,
+                count=1,
+            )
+            page_html = re.sub(
+                r'<link rel="canonical" href="[^"]*"[^>]*/>',
+                f'<link rel="canonical" href="{html.escape(canonical_url, quote=True)}" id="blogCanonical" />',
+                page_html,
+                count=1,
+            )
+            page_html = re.sub(
+                r'<meta property="og:type" content="[^"]*"\s*/>',
+                '<meta property="og:type" content="article" />',
+                page_html,
+                count=1,
+            )
+            page_html = re.sub(
+                r'<meta property="og:title" content="[^"]*"\s*/>',
+                f'<meta property="og:title" content="{html.escape(full_title, quote=True)}" />',
+                page_html,
+                count=1,
+            )
+            page_html = re.sub(
+                r'<meta property="og:description" content="[^"]*"\s*/>',
+                f'<meta property="og:description" content="{html.escape(desc, quote=True)}" />',
+                page_html,
+                count=1,
+            )
+            page_html = re.sub(
+                r'<meta property="og:url" content="[^"]*"\s*/>',
+                f'<meta property="og:url" content="{html.escape(canonical_url, quote=True)}" />',
+                page_html,
+                count=1,
+            )
+            page_html = re.sub(
+                r'<meta property="og:image" content="[^"]*"\s*/>',
+                f'<meta property="og:image" content="{html.escape(img_url, quote=True)}" />',
+                page_html,
+                count=1,
+            )
+            article_schema = json.dumps(
+                {
+                    "@context": "https://schema.org",
+                    "@type": "Article",
+                    "headline": target_post["title"],
+                    "description": desc,
+                    "datePublished": target_post["published"],
+                    "dateModified": (target_post.get("updated_at") or target_post["published"])[:10],
+                    "author": {
+                        "@type": "Person",
+                        "name": "Dipuraj Thapa",
+                        "jobTitle": "Founder & Lead Project / Program Manager",
+                    },
+                    "mainEntityOfPage": canonical_url,
+                    "image": img_url,
+                    "publisher": {"@type": "Organization", "name": "Ibhan Interiors"},
+                },
+                ensure_ascii=False,
+            )
+            page_html = re.sub(
+                r'<script type="application/ld\+json" id="blogSchema">.*?</script>',
+                f'<script type="application/ld+json" id="blogSchema">{article_schema}</script>',
+                page_html,
+                count=1,
+                flags=re.DOTALL,
+            )
+            page_html = re.sub(
+                r'<h1 id="blogPageTitle">.*?</h1>',
+                f'<h1 id="blogPageTitle">{html.escape(target_post["title"])}</h1>',
+                page_html,
+                count=1,
+                flags=re.DOTALL,
+            )
+            lead_txt = target_post.get("subtitle") or desc
+            page_html = re.sub(
+                r'(<p class="section-head__lede" id="blogPageLead"[^>]*>).*?(</p>)',
+                rf"\1{html.escape(lead_txt)}\2",
+                page_html,
+                count=1,
+                flags=re.DOTALL,
+            )
+
+            blocks = target_post.get("blocks") if isinstance(target_post.get("blocks"), list) else []
+            blocks_html = "".join(self._render_blog_block_html(b, i) for i, b in enumerate(blocks))
+            service_url = (
+                "/services/modular-kitchens.html"
+                if target_post["slug"] == "bwp-plywood-modular-kitchen"
+                else "/services/full-home-interiors.html"
+            )
+            service_label = (
+                "Explore Modular Kitchen Design"
+                if target_post["slug"] == "bwp-plywood-modular-kitchen"
+                else "Explore Full-Home Interiors"
+            )
+            cover_html = ""
+            if target_post.get("cover_image"):
+                cap_html = (
+                    f"<figcaption>{html.escape(target_post['cover_caption'])}</figcaption>"
+                    if target_post.get("cover_caption")
+                    else ""
+                )
+                cover_html = (
+                    f'<figure class="blog-figure" style="margin-top: 24px;">'
+                    f'<img src="{html.escape(target_post["cover_image"], quote=True)}" decoding="async" '
+                    f'alt="{html.escape(target_post["title"], quote=True)}" style="max-height: 460px; object-fit: cover;" />'
+                    f"{cap_html}</figure>"
+                )
+            sub_html = (
+                f'<p class="blog-article__sub">{html.escape(target_post["subtitle"])}</p>'
+                if target_post.get("subtitle")
+                else ""
+            )
+            ssr_article = (
+                f'<article class="blog-article" id="blogReader">'
+                f'<div class="blog-article__head"><div>'
+                f'<p class="eyebrow">{html.escape(target_post["category"])} · {html.escape(target_post["read_time"])} · Reviewed {html.escape(target_post["published"])} · By Dipuraj Thapa (Ibhan Interiors)</p>'
+                f'<h2>{html.escape(target_post["title"])}</h2>'
+                f"{sub_html}"
+                f'</div><div class="lightbox-controls">'
+                f'<a class="btn btn--outline btn--card" href="{service_url}"><span>{service_label}</span></a>'
+                f'<a class="btn btn--outline btn--card" href="/blog.html"><span>All Guides</span></a>'
+                f"</div></div>{cover_html}"
+                f'<div class="blog-article__layout"><div></div><div class="blog-blocks">{blocks_html}</div></div>'
+                f"</article>"
+            )
+            page_html = page_html.replace('<article class="blog-article" id="blogReader" hidden></article>', ssr_article, 1)
+            page_html = page_html.replace('<div class="blog-toolbar" id="blogToolbar">', '<div class="blog-toolbar" id="blogToolbar" hidden>', 1)
+        else:
+            cards_ssr = "".join(
+                f'<article class="card" style="overflow: hidden;">'
+                f'<p class="eyebrow">{html.escape(p["category"])} · {html.escape(p["read_time"])}</p>'
+                f'<h3 class="card__title">{html.escape(p["title"])}</h3>'
+                f'<p class="card__body">{html.escape(p["excerpt"])}</p>'
+                f'<div class="card__meta"><span class="card__spec">{html.escape(p["published"])}</span>'
+                f'<a class="btn btn--outline btn--card" href="/blog.html?post={urllib.parse.quote(p["slug"], safe="")}">'
+                f"<span>Read Guide: {html.escape(p['title'])}</span></a></div></article>"
+                for p in pub_posts
+            )
+            page_html = page_html.replace('<div class="cards-3" id="blogList"></div>', f'<div class="cards-3" id="blogList">{cards_ssr}</div>', 1)
+
+        self._send_html(200, page_html)
 
     def _handle_create_cms_post(self) -> None:
         try:
