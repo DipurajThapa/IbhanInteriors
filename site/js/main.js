@@ -23,7 +23,7 @@
   const FRAME_PATH = SET ? SET.path : '';
   const VERSION_QS = CFG && CFG.version ? `?v=${encodeURIComponent(CFG.version)}` : '';
   const DPR_CAP = IS_COMPACT_DPR ? 1.5 : 2;
-  const CONCURRENCY = IS_COMPACT_DPR ? 4 : 8;
+  const CONCURRENCY = IS_COMPACT_DPR ? 2 : 4;
 
   const CHAPTERS = [
     { name: 'Living & Balcony', start: 0.0 },
@@ -274,20 +274,47 @@
   }, { passive: true });
   window.addEventListener('resize', resizeCanvas);
 
-  // Start 3-stage preload immediately (non-blocking)
+  // Start non-blocking progressive frame preloader:
+  // 1) Frame 0 solo first for instant first paint (LCP)
+  // 2) Sparse room-anchor keyframes + opening 16 frames for instant scrub readiness
+  // 3) Deferred idle background fill (stride-4 -> stride-2 -> odd) at low priority
   if (!stillMode && TOTAL_FRAMES > 0) {
     resizeCanvas();
     syncScroll();
+    const waitForIdle = () =>
+      new Promise((resolve) => {
+        const schedule = () => {
+          if ('requestIdleCallback' in window) {
+            window.requestIdleCallback(() => resolve(), { timeout: 400 });
+          } else {
+            setTimeout(resolve, 60);
+          }
+        };
+        if (document.readyState === 'complete') schedule();
+        else window.addEventListener('load', schedule, { once: true });
+      });
+
     (async () => {
-      const stage1Count = Math.min(60, TOTAL_FRAMES);
-      const stage1 = Array.from({ length: stage1Count }, (_, i) => i);
-      await loadQueue(stage1, 'high');
-      const even = [];
+      await loadFrame(0, 'high');
+      const anchorRatios = [0.06, 0.12, 0.21, 0.39, 0.56, 0.69, 0.82, 0.95];
+      const anchors = anchorRatios
+        .map((r) => Math.min(TOTAL_FRAMES - 1, Math.max(1, Math.round(r * (TOTAL_FRAMES - 1)))))
+        .filter((v, idx, a) => a.indexOf(v) === idx);
+      const opening = Array.from({ length: Math.min(18, TOTAL_FRAMES) }, (_, i) => i).filter((i) => i > 0);
+      await loadQueue([...opening, ...anchors], 'auto');
+
+      await waitForIdle();
+      const stride4 = [];
+      const stride2 = [];
       const odd = [];
-      for (let i = stage1Count; i < TOTAL_FRAMES; i++) {
-        (i % 2 === 0 ? even : odd).push(i);
+      for (let i = 1; i < TOTAL_FRAMES; i++) {
+        if (loaded[i] || requested[i]) continue;
+        if (i % 4 === 0) stride4.push(i);
+        else if (i % 2 === 0) stride2.push(i);
+        else odd.push(i);
       }
-      await loadQueue(even, 'auto');
+      await loadQueue(stride4, 'low');
+      await loadQueue(stride2, 'low');
       await loadQueue(odd, 'low');
     })();
   }

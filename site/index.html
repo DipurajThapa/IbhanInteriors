@@ -25,9 +25,13 @@
   <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="/js/frames-config.js" defer></script>
-  <link rel="stylesheet" href="/css/styles.css?v=20261208k" />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" /></noscript>
+  <link rel="preload" as="image" type="image/webp" href="/frames/desktop/frame_0001.webp?v=20261208m" media="(min-width: 768px)" fetchpriority="high" />
+  <link rel="preload" as="image" type="image/webp" href="/frames/mobile/frame_0001.webp?v=20261208m" media="(max-width: 767px)" fetchpriority="high" />
+  <script src="/js/frames-config.js?v=20261208m" defer></script>
+  <link rel="stylesheet" href="/css/styles.css?v=20261208m" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -595,9 +599,9 @@
   <div data-global-footer></div>
   <div data-global-enquiry></div>
 
-  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
-  <script src="/js/site-config.js" defer></script>
-  <script src="/js/common.js" defer></script>
-  <script src="/js/main.js" defer></script>
+  <script src="/js/icons.js?v=20261208m" defer></script>
+  <script src="/js/site-config.js?v=20261208m" defer></script>
+  <script src="/js/common.js?v=20261208m" defer></script>
+  <script src="/js/main.js?v=20261208m" defer></script>
 </body>
 </html>

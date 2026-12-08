@@ -849,6 +849,91 @@ class AuditRegressionTest(unittest.TestCase):
         all_srcs = [item["src"] for s in services for item in s.get("gallery", [])]
         self.assertEqual(len(all_srcs), len(set(all_srcs)), "Duplicate gallery image paths detected")
 
+    def test_16_caching_gzip_304_range_and_page_load_times(self) -> None:
+        import gzip as gz_mod
+
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+        # 1. Versioned CSS & JS: gzip + 1-year immutable Cache-Control + ETag + 304 Not Modified
+        css_req = urllib.request.Request(
+            f"{self.base_url}/css/styles.css?v=20261208m",
+            headers={"Accept-Encoding": "gzip"},
+        )
+        with opener.open(css_req, timeout=5) as r:
+            self.assertEqual(r.status, 200)
+            self.assertEqual(r.headers.get("Content-Encoding"), "gzip")
+            self.assertIn("max-age=31536000", r.headers.get("Cache-Control", ""))
+            self.assertIn("immutable", r.headers.get("Cache-Control", ""))
+            css_etag = r.headers.get("ETag")
+            self.assertTrue(bool(css_etag))
+            gz_bytes = r.read()
+        raw_css = gz_mod.decompress(gz_bytes)
+        self.assertLess(len(gz_bytes), len(raw_css) * 0.35)
+
+        cond_req = urllib.request.Request(
+            f"{self.base_url}/css/styles.css?v=20261208m",
+            headers={"If-None-Match": css_etag, "Accept-Encoding": "gzip"},
+        )
+        try:
+            opener.open(cond_req, timeout=5)
+            self.fail("Expected 304 Not Modified for matching ETag")
+        except urllib.error.HTTPError as err:
+            self.assertEqual(err.code, 304)
+            self.assertEqual(len(err.read()), 0)
+            err.close()
+
+        # 2. Binary WebP frame: immutable cache + HTTP 206 Partial Content byte-range support
+        range_req = urllib.request.Request(
+            f"{self.base_url}/frames/desktop/frame_0001.webp?v=20261208m",
+            headers={"Range": "bytes=0-511"},
+        )
+        with opener.open(range_req, timeout=5) as r:
+            self.assertEqual(r.status, 206)
+            self.assertIn("bytes 0-511/", r.headers.get("Content-Range", ""))
+            self.assertEqual(len(r.read()), 512)
+
+        # 3. Staff pages & staff APIs must remain strictly Cache-Control: no-store
+        for staff_path in ("/cms.html", "/crm.html", "/api/crm/leads"):
+            s_req = urllib.request.Request(
+                f"{self.base_url}{staff_path}",
+                headers={"Authorization": f"Bearer {STAFF_PASSWORD}", "Accept-Encoding": "gzip"},
+            )
+            with opener.open(s_req, timeout=5) as r:
+                self.assertEqual(r.status, 200)
+                self.assertEqual(r.headers.get("Cache-Control"), "no-store")
+
+        # 4. Load-time & gzip verification across all client-facing and non-client-facing pages
+        all_pages = [
+            ("/", False),
+            ("/about.html", False),
+            ("/services.html", False),
+            ("/services/full-home-interiors.html", False),
+            ("/services/modular-kitchens.html", False),
+            ("/services/wardrobes-storage.html", False),
+            ("/services/false-ceiling-lighting.html", False),
+            ("/services/home-renovation.html", False),
+            ("/services/living-balcony-pooja.html", False),
+            ("/portfolio/godrej-se7en-joka-3bhk.html", False),
+            ("/blog.html", False),
+            ("/privacy.html", False),
+            ("/terms.html", False),
+            ("/cms.html", True),
+            ("/crm.html", True),
+        ]
+        for path, needs_auth in all_pages:
+            hdrs = {"Accept-Encoding": "gzip"}
+            if needs_auth:
+                hdrs["Authorization"] = f"Bearer {STAFF_PASSWORD}"
+            t0 = time.perf_counter()
+            req = urllib.request.Request(f"{self.base_url}{path}", headers=hdrs)
+            with opener.open(req, timeout=5) as r:
+                body = r.read()
+                elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                self.assertEqual(r.status, 200)
+                self.assertEqual(r.headers.get("Content-Encoding"), "gzip")
+                self.assertGreater(len(body), 100)
+                self.assertLess(elapsed_ms, 500.0, f"Slow page response on {path}: {elapsed_ms:.1f}ms")
+
 
 if __name__ == "__main__":
     unittest.main()

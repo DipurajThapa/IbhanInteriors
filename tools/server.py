@@ -13,10 +13,12 @@ Optional Environment Variables for live forwarding:
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import hmac
 import html
 import json
+import mimetypes
 import os
 import posixpath
 import re
@@ -1999,21 +2001,158 @@ STAFF_LOGIN_HTML = """<!doctype html>
 """
 
 
+STATIC_CACHE_LOCK = threading.Lock()
+# path_str -> (mtime_ns, size, etag, content_type, raw_bytes, gzip_bytes_or_None)
+STATIC_ASSET_CACHE: dict[str, tuple[int, int, str, str, bytes, bytes | None]] = {}
+STATIC_CACHE_MAX_ENTRIES = 1024
+STATIC_CACHE_MAX_FILE_BYTES = 2 * 1024 * 1024
+
+COMPRESSIBLE_PREFIXES = ("text/",)
+COMPRESSIBLE_TYPES = {
+    "application/javascript",
+    "application/x-javascript",
+    "application/json",
+    "application/xml",
+    "image/svg+xml",
+}
+STATIC_IMMUTABLE_EXTS = (
+    ".css",
+    ".js",
+    ".mjs",
+    ".webp",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".svg",
+    ".ico",
+    ".woff2",
+    ".woff",
+    ".ttf",
+    ".mp4",
+    ".webm",
+)
+CONTENT_TYPE_OVERRIDES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".webp": "image/webp",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".ico": "image/x-icon",
+    ".woff2": "font/woff2",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+    ".xml": "application/xml; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+    ".webmanifest": "application/manifest+json; charset=utf-8",
+}
+
+
+def _is_compressible_mime(ctype: str) -> bool:
+    base = (ctype or "").split(";", 1)[0].strip().lower()
+    return base.startswith(COMPRESSIBLE_PREFIXES) or base in COMPRESSIBLE_TYPES
+
+
+def _get_cached_static_entry(candidate: Path, ctype: str) -> tuple[int, int, str, str, bytes, bytes | None] | None:
+    try:
+        st = candidate.stat()
+    except OSError:
+        return None
+    if st.st_size > STATIC_CACHE_MAX_FILE_BYTES:
+        return None
+    key = str(candidate)
+    with STATIC_CACHE_LOCK:
+        hit = STATIC_ASSET_CACHE.get(key)
+        if hit is not None and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+            return hit
+    try:
+        raw = candidate.read_bytes()
+    except OSError:
+        return None
+    etag = f'"{st.st_mtime_ns:x}-{len(raw):x}"'
+    gz: bytes | None = None
+    if len(raw) >= 256 and _is_compressible_mime(ctype):
+        gz = gzip.compress(raw, compresslevel=6)
+        if len(gz) >= len(raw):
+            gz = None
+    entry = (st.st_mtime_ns, len(raw), etag, ctype, raw, gz)
+    with STATIC_CACHE_LOCK:
+        if len(STATIC_ASSET_CACHE) >= STATIC_CACHE_MAX_ENTRIES and key not in STATIC_ASSET_CACHE:
+            oldest_key = next(iter(STATIC_ASSET_CACHE))
+            STATIC_ASSET_CACHE.pop(oldest_key, None)
+        STATIC_ASSET_CACHE[key] = entry
+    return entry
+
+
 class IbhanHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self._explicit_cache_control: str | None = None
         super().__init__(*args, directory=str(SITE_DIR), **kwargs)
 
     def log_message(self, fmt: str, *args: Any) -> None:
         pass
 
+    def _compute_cache_control(self) -> str:
+        if self._explicit_cache_control:
+            return self._explicit_cache_control
+        method = (getattr(self, "command", "GET") or "GET").upper()
+        if method not in ("GET", "HEAD"):
+            return "no-store"
+        raw_req = getattr(self, "_orig_request_path", None) or self.path
+        parsed = urlparse(raw_req)
+        norm_path = self._normalized_path(parsed.path)
+        has_version = "v=" in (parsed.query or "")
+
+        if norm_path in ("/crm.html", "/cms.html", "/crm", "/cms", "/staff-login"):
+            return "no-store"
+        if norm_path.startswith("/api/"):
+            if norm_path in ("/api/services", "/api/content") and not self._is_authenticated():
+                return "public, no-cache"
+            if norm_path == "/api/cms/posts" and not self._is_authenticated() and "preview=1" not in (parsed.query or ""):
+                return "public, no-cache"
+            return "no-store"
+        if norm_path.startswith("/assets/uploads/"):
+            return "public, max-age=2592000, immutable"
+        if norm_path.endswith(STATIC_IMMUTABLE_EXTS):
+            if has_version:
+                return "public, max-age=31536000, immutable"
+            return "public, max-age=604800, stale-while-revalidate=86400"
+        if norm_path == "/" or norm_path.endswith((".html", ".xml", ".txt", ".webmanifest")):
+            if "preview=1" in (parsed.query or ""):
+                return "no-store"
+            return "public, max-age=0, must-revalidate"
+        return "no-store"
+
+    def _accepts_gzip(self) -> bool:
+        ae = (self.headers.get("Accept-Encoding") or "").lower()
+        return "gzip" in ae
+
+    def _etag_matches(self, etag: str) -> bool:
+        inm = (self.headers.get("If-None-Match") or "").strip()
+        if not inm or not etag:
+            return False
+        if inm == "*":
+            return True
+        target = etag[2:] if etag.startswith("W/") else etag
+        for token in inm.split(","):
+            tok = token.strip()
+            if tok.startswith("W/"):
+                tok = tok[2:].strip()
+            if tok == target:
+                return True
+        return False
+
     def end_headers(self) -> None:
-        clean_path = self.path.split("?", 1)[0].lower()
-        if clean_path.startswith("/api/"):
-            self.send_header("Cache-Control", "no-store")
-        elif clean_path.endswith((".webp", ".png", ".jpg", ".mp4", ".svg")) and "?v=" in self.path:
-            self.send_header("Cache-Control", "public, max-age=86400")
-        else:
-            self.send_header("Cache-Control", "no-store")
+        raw_req = getattr(self, "_orig_request_path", None) or self.path
+        clean_path = raw_req.split("?", 1)[0].lower()
+        norm_clean = self._normalized_path(clean_path)
+        self.send_header("Cache-Control", self._compute_cache_control())
 
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
@@ -2023,33 +2162,79 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https":
             self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 
-        if clean_path.startswith("/api/crm/outbox/"):
+        if norm_clean.startswith("/api/crm/outbox/"):
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'self'",
             )
-        elif clean_path in ("/crm.html", "/cms.html", "/crm", "/cms", "/staff-login"):
+        elif norm_clean in ("/crm.html", "/cms.html", "/crm", "/cms", "/staff-login"):
             self.send_header("Content-Security-Policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'")
         super().end_headers()
+        self._explicit_cache_control = None
 
-    def _send_json(self, status: int, payload: Any, extra_headers: dict[str, str] | None = None) -> None:
-        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    def _send_bytes(
+        self,
+        status: int,
+        content_type: str,
+        raw: bytes,
+        *,
+        etag: str | None = None,
+        gz_override: bytes | None = None,
+        extra_headers: dict[str, str] | None = None,
+        cache_control: str | None = None,
+    ) -> None:
+        if cache_control:
+            self._explicit_cache_control = cache_control
+        cc = self._compute_cache_control()
+        method = (getattr(self, "command", "GET") or "GET").upper()
+        is_compressible = _is_compressible_mime(content_type)
+
+        if status == 200 and method in ("GET", "HEAD") and cc != "no-store":
+            if etag is None:
+                digest = hashlib.sha256(raw).hexdigest()[:20]
+                etag = f'"{digest}-{len(raw):x}"'
+            if self._etag_matches(etag):
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                if is_compressible:
+                    self.send_header("Vary", "Accept-Encoding")
+                if extra_headers:
+                    for k, v in extra_headers.items():
+                        self.send_header(k, v)
+                self.end_headers()
+                return
+
+        body = raw
+        use_gzip = False
+        if status == 200 and is_compressible and len(raw) >= 256 and self._accepts_gzip():
+            gz = gz_override if gz_override is not None else gzip.compress(raw, compresslevel=6)
+            if len(gz) < len(raw):
+                body = gz
+                use_gzip = True
+
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Content-Type", content_type)
+        if etag and cc != "no-store":
+            self.send_header("ETag", etag)
+        if is_compressible:
+            self.send_header("Vary", "Accept-Encoding")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(body)))
         if extra_headers:
             for k, v in extra_headers.items():
                 self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(raw)
+        if method != "HEAD":
+            self.wfile.write(body)
 
-    def _send_html(self, status: int, html_text: str) -> None:
+    def _send_json(self, status: int, payload: Any, extra_headers: dict[str, str] | None = None) -> None:
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self._send_bytes(status, "application/json; charset=utf-8", raw, extra_headers=extra_headers)
+
+    def _send_html(self, status: int, html_text: str, *, cache_control: str | None = None) -> None:
         raw = html_text.encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
+        self._send_bytes(status, "text/html; charset=utf-8", raw, cache_control=cache_control)
 
     def _read_json_body(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length") or 0)
@@ -2122,6 +2307,98 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             return False
         return True
 
+    def _serve_file_with_caching_and_range(
+        self,
+        candidate: Path,
+        ctype: str,
+        *,
+        cache_control: str | None = None,
+    ) -> bool:
+        if not candidate.is_file():
+            return False
+        if cache_control:
+            self._explicit_cache_control = cache_control
+        method = (getattr(self, "command", "GET") or "GET").upper()
+        range_hdr = (self.headers.get("Range") or "").strip()
+
+        # Byte-range support for video/media scrubbing and large files
+        if range_hdr.startswith("bytes=") and not _is_compressible_mime(ctype):
+            try:
+                st = candidate.stat()
+                total = st.st_size
+                etag = f'"{st.st_mtime_ns:x}-{total:x}"'
+                spec = range_hdr[6:].split(",", 1)[0].strip()
+                start_s, end_s = spec.split("-", 1)
+                if start_s == "":
+                    suffix_len = int(end_s)
+                    start = max(0, total - suffix_len)
+                    end = total - 1
+                else:
+                    start = int(start_s)
+                    end = int(end_s) if end_s else total - 1
+                if 0 <= start <= end < total:
+                    chunk_len = end - start + 1
+                    self.send_response(206)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+                    self.send_header("Content-Length", str(chunk_len))
+                    if self._compute_cache_control() != "no-store":
+                        self.send_header("ETag", etag)
+                    self.end_headers()
+                    if method != "HEAD":
+                        with candidate.open("rb") as fh:
+                            fh.seek(start)
+                            remaining = chunk_len
+                            while remaining > 0:
+                                buf = fh.read(min(65536, remaining))
+                                if not buf:
+                                    break
+                                self.wfile.write(buf)
+                                remaining -= len(buf)
+                    return True
+            except Exception:
+                pass
+
+        cached = _get_cached_static_entry(candidate, ctype)
+        if cached is not None:
+            _, _, etag, _, raw, gz = cached
+            extra = {"Accept-Ranges": "bytes"} if not _is_compressible_mime(ctype) else None
+            self._send_bytes(
+                200,
+                ctype,
+                raw,
+                etag=etag,
+                gz_override=gz,
+                extra_headers=extra,
+                cache_control=cache_control,
+            )
+            return True
+
+        # Fallback streaming for large files (> 2 MB)
+        try:
+            st = candidate.stat()
+        except OSError:
+            return False
+        etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+        cc = self._compute_cache_control()
+        if method in ("GET", "HEAD") and cc != "no-store" and self._etag_matches(etag):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.end_headers()
+            return True
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        if cc != "no-store":
+            self.send_header("ETag", etag)
+        self.send_header("Content-Length", str(st.st_size))
+        self.end_headers()
+        if method != "HEAD":
+            with candidate.open("rb") as fh:
+                shutil.copyfileobj(fh, self.wfile, length=65536)
+        return True
+
     def _serve_uploaded_file(self, rel_path: str) -> bool:
         clean = rel_path.lstrip("/")
         if not clean or ".." in clean or "/" in clean or "\\" in clean:
@@ -2134,25 +2411,36 @@ class IbhanHandler(SimpleHTTPRequestHandler):
                 continue
             if candidate.is_file():
                 ext = candidate.suffix.lower()
-                ctype = {
-                    ".webp": "image/webp",
-                    ".jpg": "image/jpeg",
-                    ".jpeg": "image/jpeg",
-                    ".png": "image/png",
-                    ".gif": "image/gif",
-                    ".mp4": "video/mp4",
-                    ".webm": "video/webm",
-                }.get(ext, "application/octet-stream")
-                data = candidate.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", ctype)
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-                return True
+                ctype = CONTENT_TYPE_OVERRIDES.get(ext, "application/octet-stream")
+                return self._serve_file_with_caching_and_range(
+                    candidate,
+                    ctype,
+                    cache_control="public, max-age=2592000, immutable",
+                )
         return False
 
+    def _serve_site_static(self, raw_url_path: str) -> None:
+        rel = posixpath.normpath("/" + (raw_url_path or "/").lstrip("/")).lstrip("/")
+        target = (SITE_DIR / rel).resolve()
+        try:
+            target.relative_to(SITE_DIR.resolve())
+        except ValueError:
+            self._send_json(404, {"error": "Not found"})
+            return
+        if target.is_dir():
+            target = target / "index.html"
+        if not target.is_file():
+            self._send_json(404, {"error": "Not found"})
+            return
+        ext = target.suffix.lower()
+        ctype = CONTENT_TYPE_OVERRIDES.get(ext) or mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+        self._serve_file_with_caching_and_range(target, ctype)
+
+    def do_HEAD(self) -> None:
+        self.do_GET()
+
     def do_GET(self) -> None:
+        self._orig_request_path = self.path
         parsed = urlparse(self.path)
         norm_path = self._normalized_path(parsed.path)
 
@@ -2163,7 +2451,7 @@ class IbhanHandler(SimpleHTTPRequestHandler):
 
         if norm_path in ("/crm.html", "/cms.html", "/crm", "/cms", "/staff-login"):
             if not self._is_authenticated():
-                self._send_html(401, STAFF_LOGIN_HTML)
+                self._send_html(401, STAFF_LOGIN_HTML, cache_control="no-store")
                 return
             if norm_path in ("/crm", "/staff-login"):
                 self.path = "/crm.html"
@@ -2290,7 +2578,7 @@ class IbhanHandler(SimpleHTTPRequestHandler):
             self._handle_get_blog_html(parsed.query)
             return
 
-        super().do_GET()
+        self._serve_site_static(urlparse(self.path).path)
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)

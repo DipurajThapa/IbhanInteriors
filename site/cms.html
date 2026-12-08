@@ -11,8 +11,10 @@
   <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css?v=20261208k" />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="/css/styles.css?v=20261208m" />
 </head>
 <body>
   <header class="topbar" id="topbar">
@@ -297,9 +299,9 @@
     </div>
   </footer>
 
-  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
-  <script src="/js/site-config.js" defer></script>
-  <script src="/js/common.js" defer></script>
+  <script src="/js/icons.js?v=20261208m" defer></script>
+  <script src="/js/site-config.js?v=20261208m" defer></script>
+  <script src="/js/common.js?v=20261208m" defer></script>
   <script>
     window.addEventListener('DOMContentLoaded', () => {
       let posts = [];

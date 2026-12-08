@@ -23,8 +23,10 @@
   <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css?v=20261208k" />
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="/css/styles.css?v=20261208m" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -151,7 +153,7 @@
 
         <div class="still-tour__grid">
           <article class="still-card">
-            <img class="still-card__img" src="/assets/stills/01_living_dining.webp" alt="Proposed living and dining concept with fluted timber wall" />
+            <img class="still-card__img" src="/assets/stills/01_living_dining.webp" loading="lazy" decoding="async" width="1280" height="720" alt="Proposed living and dining concept with fluted timber wall" />
             <div class="still-card__body">
               <span class="eyebrow">01 · Living &amp; Dining (Concept)</span>
               <h3 class="still-card__title">Fluted Wall &amp; Dining Flow</h3>
@@ -159,7 +161,7 @@
             </div>
           </article>
           <article class="still-card">
-            <img class="still-card__img" src="/assets/stills/02_balcony.webp" alt="Proposed balcony sit-out concept" />
+            <img class="still-card__img" src="/assets/stills/02_balcony.webp" loading="lazy" decoding="async" width="1280" height="720" alt="Proposed balcony sit-out concept" />
             <div class="still-card__body">
               <span class="eyebrow">02 · Balcony Sit-Out (Concept)</span>
               <h3 class="still-card__title">Sheltered Balcony Seating</h3>
@@ -167,7 +169,7 @@
             </div>
           </article>
           <article class="still-card">
-            <img class="still-card__img" src="/assets/stills/03_kitchen.webp" alt="Proposed parallel modular kitchen concept" />
+            <img class="still-card__img" src="/assets/stills/03_kitchen.webp" loading="lazy" decoding="async" width="1280" height="720" alt="Proposed parallel modular kitchen concept" />
             <div class="still-card__body">
               <span class="eyebrow">03 · Modular Kitchen (Concept)</span>
               <h3 class="still-card__title">Parallel Wet &amp; Dry Counters</h3>
@@ -175,7 +177,7 @@
             </div>
           </article>
           <article class="still-card">
-            <img class="still-card__img" src="/assets/stills/04_primary_bedroom.webp" alt="Proposed primary bedroom concept with full-height wardrobes" />
+            <img class="still-card__img" src="/assets/stills/04_primary_bedroom.webp" loading="lazy" decoding="async" width="1280" height="720" alt="Proposed primary bedroom concept with full-height wardrobes" />
             <div class="still-card__body">
               <span class="eyebrow">04 · Primary Bedroom (Concept)</span>
               <h3 class="still-card__title">Ceiling-Height Wardrobes</h3>
@@ -183,7 +185,7 @@
             </div>
           </article>
           <article class="still-card">
-            <img class="still-card__img" src="/assets/stills/05_second_bedroom.webp" alt="Proposed second bedroom concept with cane-inset wardrobes" />
+            <img class="still-card__img" src="/assets/stills/05_second_bedroom.webp" loading="lazy" decoding="async" width="1280" height="720" alt="Proposed second bedroom concept with cane-inset wardrobes" />
             <div class="still-card__body">
               <span class="eyebrow">05 · Second Bedroom (Concept)</span>
               <h3 class="still-card__title">Cane-Inset Wardrobe Doors</h3>
@@ -191,7 +193,7 @@
             </div>
           </article>
           <article class="still-card">
-            <img class="still-card__img" src="/assets/stills/06_third_bedroom.webp" alt="Proposed third bedroom study and guest room concept" />
+            <img class="still-card__img" src="/assets/stills/06_third_bedroom.webp" loading="lazy" decoding="async" width="1280" height="720" alt="Proposed third bedroom study and guest room concept" />
             <div class="still-card__body">
               <span class="eyebrow">06 · Study &amp; Guest Room (Concept)</span>
               <h3 class="still-card__title">Work Desk &amp; Guest Daybed</h3>
@@ -199,7 +201,7 @@
             </div>
           </article>
           <article class="still-card">
-            <img class="still-card__img" src="/assets/stills/07_bathroom.webp" alt="Proposed dry-wet glass bathroom concept" />
+            <img class="still-card__img" src="/assets/stills/07_bathroom.webp" loading="lazy" decoding="async" width="1280" height="720" alt="Proposed dry-wet glass bathroom concept" />
             <div class="still-card__body">
               <span class="eyebrow">07 · Bathrooms (Concept)</span>
               <h3 class="still-card__title">Dry-Wet Shower Partition</h3>
@@ -258,9 +260,9 @@
   <div data-global-footer></div>
   <div data-global-enquiry></div>
 
-  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
-  <script src="/js/site-config.js" defer></script>
-  <script src="/js/common.js" defer></script>
+  <script src="/js/icons.js?v=20261208m" defer></script>
+  <script src="/js/site-config.js?v=20261208m" defer></script>
+  <script src="/js/common.js?v=20261208m" defer></script>
   <script>
     document.getElementById('copyConceptLink')?.addEventListener('click', () => {
       navigator.clipboard?.writeText(window.location.href).then(() => {

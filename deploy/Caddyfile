@@ -1,8 +1,25 @@
-# Production reverse proxy with automatic HTTPS/TLS for Ibhan Interiors.
+# Production reverse proxy with automatic HTTPS/TLS, compression & edge caching for Ibhan Interiors.
 # Run a single backend instance (python tools/server.py) on 127.0.0.1:8090.
 
-ibhaninteriors.com, www.ibhaninteriors.com {
+www.ibhaninteriors.com {
+    redir https://ibhaninteriors.com{uri} permanent
+}
+
+ibhaninteriors.com {
     encode zstd gzip
+
+    @versionedStatic {
+        path *.css *.js *.mjs *.webp *.png *.jpg *.jpeg *.svg *.ico *.woff2 *.mp4 *.webm
+        query v=*
+    }
+    header @versionedStatic Cache-Control "public, max-age=31536000, immutable"
+
+    @uploads path /assets/uploads/*
+    header @uploads Cache-Control "public, max-age=2592000, immutable"
+
+    @staffPaths path /crm* /cms* /staff-login* /api/crm/* /api/auth/*
+    header @staffPaths Cache-Control "no-store"
+
     reverse_proxy 127.0.0.1:8090 {
         header_up X-Forwarded-Proto {scheme}
     }

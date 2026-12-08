@@ -194,7 +194,7 @@
           <article class="gallery-card">
             <button type="button" class="gallery-card__trigger" data-gallery-open="${i}" aria-label="Inspect concept ${i + 1}: ${item.title}">
               <div class="gallery-card__media">
-                <img class="gallery-card__img" src="${item.src}" decoding="async" alt="${item.title} · ${activeServiceTitle}" />
+                <img class="gallery-card__img" src="${item.src}" loading="lazy" decoding="async" alt="${item.title} · ${activeServiceTitle}" />
                 <span class="gallery-card__num">${String(i + 1).padStart(2, '0')}</span>
               </div>
               <div class="gallery-card__body">

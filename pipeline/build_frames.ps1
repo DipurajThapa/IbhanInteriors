@@ -103,7 +103,7 @@ foreach ($d in $deskStage, $mobStage) {
 
 Invoke-Tool ffmpeg @("-hide_banner", "-loglevel", "error", "-y", "-i", $master,
   "-vf", "scale=1600:900:flags=lanczos,format=yuv420p",
-  "-c:v", "libwebp", "-quality", "80", "-compression_level", "4", "-preset", "photo",
+  "-c:v", "libwebp", "-quality", "77", "-compression_level", "6", "-preset", "photo",
   "-start_number", "1", (Join-Path $deskStage "frame_%04d.webp"))
 
 $effMobileFps = $MobileFps
@@ -116,7 +116,7 @@ if ($effMobileFps -lt $MobileFps) {
 
 Invoke-Tool ffmpeg @("-hide_banner", "-loglevel", "error", "-y", "-i", $master,
   "-vf", "fps=$effMobileFps,scale=-2:1280:flags=lanczos,crop=720:1280,setsar=1,format=yuv420p",
-  "-c:v", "libwebp", "-quality", "75", "-compression_level", "4", "-preset", "photo",
+  "-c:v", "libwebp", "-quality", "72", "-compression_level", "6", "-preset", "photo",
   "-start_number", "1", (Join-Path $mobStage "frame_%04d.webp"))
 
 $deskTotal = (Get-ChildItem $deskStage -Filter "frame_*.webp").Count
