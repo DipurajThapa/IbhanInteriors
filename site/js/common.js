@@ -7,6 +7,195 @@
   const CFG = window.IBHAN_CONFIG || {};
   const API = CFG.apiBase || '/api';
 
+  // 0. Mount Global Header, Mobile Drawer, Newsletter, Footer & Enquiry Modal
+  function mountGlobalChrome() {
+    const path = (window.location.pathname || '/').toLowerCase();
+    const isHome = path === '/' || path === '/index.html';
+    const isServices = path === '/services.html' || path.startsWith('/services/');
+    const isPortfolio = path.startsWith('/portfolio/');
+    const isBlog = path === '/blog.html';
+    const isAbout = path === '/about.html';
+    const cls = (active) => (active ? ' is-active' : '');
+
+    const hdrMount = document.querySelector('[data-global-header]');
+    if (hdrMount) {
+      hdrMount.outerHTML = `
+  <header class="topbar" id="topbar">
+    <a class="brand" href="/index.html#top">
+      <img class="brand__logo" src="/assets/brand/header-logo-light-bg.svg" alt="Ibhan Interiors" />
+    </a>
+    <nav class="nav-capsule" aria-label="Primary navigation">
+      <a class="nav-capsule__link${cls(isHome)}" href="/index.html#top">Home</a>
+      <a class="nav-capsule__link${cls(isServices)}" href="/services.html">Services</a>
+      <a class="nav-capsule__link${cls(isPortfolio)}" href="/portfolio/godrej-se7en-joka-3bhk.html">Portfolio</a>
+      <a class="nav-capsule__link nav-capsule__link--desktop${cls(isBlog)}" href="/blog.html">Blog</a>
+      <a class="nav-capsule__link nav-capsule__link--desktop" href="/index.html#contact">Contact</a>
+      <a class="nav-capsule__link nav-capsule__link--desktop${cls(isAbout)}" href="/about.html">About</a>
+    </nav>
+    <div class="topbar__actions">
+      <button type="button" class="menu-trigger" id="menuTrigger" aria-expanded="false" aria-controls="mobileDrawer">
+        <i data-lucide="menu" class="icon icon--16"></i>
+        <span>Menu</span>
+      </button>
+      <span class="topbar__divider" aria-hidden="true"></span>
+      <button type="button" class="btn btn--contact" data-open-enquiry="Homeowner" data-cta-source="header_discuss_my_home">
+        <span>Discuss My Home</span>
+        <span class="btn__badge" aria-hidden="true"><i data-lucide="arrow-up-right" class="icon icon--16"></i></span>
+      </button>
+    </div>
+    <span class="topbar__progress" aria-hidden="true"></span>
+  </header>
+  <div class="mobile-drawer" id="mobileDrawer" aria-label="Mobile navigation">
+    <nav class="mobile-drawer__nav">
+      <a class="mobile-drawer__link${cls(isHome)}" href="/index.html#top"><span>Home</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
+      <a class="mobile-drawer__link${cls(isServices)}" href="/services.html"><span>Services &amp; Galleries</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
+      <a class="mobile-drawer__link${cls(isPortfolio)}" href="/portfolio/godrej-se7en-joka-3bhk.html"><span>Portfolio: 3-BHK Concept</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
+      <a class="mobile-drawer__link${cls(isBlog)}" href="/blog.html"><span>Blog &amp; Cost Guide</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
+      <a class="mobile-drawer__link${cls(isAbout)}" href="/about.html"><span>About &amp; 4-Phase Process</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
+      <a class="mobile-drawer__link" href="/index.html#contact"><span>Free Consultation</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
+    </nav>
+    <div class="mobile-drawer__ctas">
+      <button type="button" class="btn btn--primary" data-open-enquiry="Homeowner" data-cta-source="drawer_discuss_my_home">
+        <i data-lucide="home" class="icon icon--16"></i>
+        <span>Book Free Consultation</span>
+      </button>
+    </div>
+  </div>`;
+    }
+
+    const nlMount = document.querySelector('[data-global-newsletter]');
+    if (nlMount) {
+      nlMount.outerHTML = `
+    <section class="newsletter-section" id="newsletter" aria-label="Newsletter subscription">
+      <div class="container">
+        <div class="newsletter-card reveal is-revealed">
+          <div>
+            <p class="eyebrow">Homeowner Notes · Newsletter</p>
+            <h2 class="newsletter-card__title">Quiet, Practical Interior Notes</h2>
+            <p class="newsletter-card__copy">Receive monthly guides on realistic 2-BHK / 3-BHK budgeting, handover checklists, and material care. No spam, ever.</p>
+          </div>
+          <form class="newsletter-form" id="newsletterForm" data-newsletter-form novalidate>
+            <label class="sr-only" for="newsletterEmail">Email address</label>
+            <div class="newsletter-form__row">
+              <input class="newsletter-form__input" id="newsletterEmail" name="email" type="email" required placeholder="Enter your email address" autocomplete="email" />
+              <button type="submit" class="btn btn--accent btn--card">
+                <i data-lucide="mail" class="icon icon--16"></i>
+                <span>Subscribe</span>
+              </button>
+            </div>
+            <p class="newsletter-form__note">One helpful email a month. Unsubscribe anytime.</p>
+            <div class="form-status" data-form-status role="status" aria-live="polite" hidden></div>
+          </form>
+        </div>
+      </div>
+    </section>`;
+    }
+
+    const ftrMount = document.querySelector('[data-global-footer]');
+    if (ftrMount) {
+      ftrMount.outerHTML = `
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <img class="footer-logo" src="/assets/brand/header-logo-dark-bg.svg" alt="Ibhan Interiors" loading="lazy" />
+          <p style="color: var(--ib-platinum); max-width: 38ch;">Rooms that last. Calm, practical residential interiors delivered with transparent budgets and single-point accountability.</p>
+          <p style="margin-top: 10px; color: var(--ib-platinum); font-size: 0.8125rem;">
+            <strong style="color:#ffffff;">Service Areas:</strong> Behala, Parnasree, Sakher Bazar, Thakurpukur, Joka, Pailan, Amtala, Tollygunge, Lake Gardens, Kudghat, Bansdroni, Naktala, Garia &amp; Sonarpur.
+          </p>
+        </div>
+        <div>
+          <p class="footer-title">Navigation</p>
+          <ul class="footer-links">
+            <li><a href="/index.html#top">Home</a></li>
+            <li><a href="/services.html">Services &amp; Galleries</a></li>
+            <li><a href="/portfolio/godrej-se7en-joka-3bhk.html">Portfolio</a></li>
+            <li><a href="/blog.html">Blog</a></li>
+            <li><a href="/about.html">About &amp; Process</a></li>
+            <li><a href="/cms.html">Blog CMS Studio</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="footer-title">Contact &amp; Studio</p>
+          <ul class="footer-links">
+            <li><a data-studio-phone href="tel:+919611987667">+91 96119 87667</a></li>
+            <li><a data-studio-email href="mailto:ibhaninteriors@gmail.com">ibhaninteriors@gmail.com</a></li>
+            <li><span data-studio-address style="color: var(--ib-platinum); font-size:0.875rem;">Studio 3B, Lake Gardens, Kolkata 700045</span></li>
+            <li><a href="/crm.html">Studio CRM &amp; Analytics</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 Ibhan Interiors. Independent concept visuals clearly labelled.</span>
+        <div class="footer-bottom__legal">
+          <a href="/privacy.html" style="color: var(--ib-platinum);">Privacy Policy</a>
+          <a href="/terms.html" style="color: var(--ib-platinum);">Terms of Engagement</a>
+        </div>
+      </div>
+    </div>
+  </footer>`;
+    }
+
+    function renderEnquiryFormHtml(formId, idPrefix, defaultCta, waCtaSource) {
+      return `
+      <form class="enquiry-form" id="${formId}" data-default-cta="${defaultCta}" novalidate>
+        <input type="hidden" name="audience_tag" value="Homeowner" />
+        <input type="hidden" name="cta_source" value="${defaultCta}" />
+        <div class="form-row-2">
+          <div class="field"><label for="${idPrefix}Name">Your Name *</label><input id="${idPrefix}Name" name="name" type="text" required placeholder="Full name" autocomplete="name" /></div>
+          <div class="field"><label for="${idPrefix}Contact">Phone or Email *</label><input id="${idPrefix}Contact" name="contact" type="text" required placeholder="+91 96119... or email" /></div>
+        </div>
+        <div class="field"><label for="${idPrefix}Location">Apartment / Neighbourhood *</label><input id="${idPrefix}Location" name="project_location" type="text" required placeholder="e.g., Behala, Joka, Amtala, Tollygunge" /></div>
+        <div class="field"><label for="${idPrefix}Brief">Tell Us About Your Home *</label><textarea id="${idPrefix}Brief" name="brief" required placeholder="Flat size (2-BHK / 3-BHK), handover date, and what rooms matter most to your family..."></textarea></div>
+        <div class="form-row-2">
+          <div class="field">
+            <label for="${idPrefix}Budget">Budget <span class="field__opt">(Optional)</span></label>
+            <select id="${idPrefix}Budget" name="budget_range">
+              <option value="">Discuss on call</option>
+              <option value="Under ₹10L">Under ₹10 Lakhs</option>
+              <option value="₹10L – ₹18L">₹10L – ₹18 Lakhs</option>
+              <option value="₹18L – ₹28L">₹18L – ₹28 Lakhs</option>
+              <option value="₹28L+">₹28 Lakhs+</option>
+            </select>
+          </div>
+          <div class="field"><label for="${idPrefix}Start">Target Move-In <span class="field__opt">(Optional)</span></label><input id="${idPrefix}Start" name="target_start_date" type="month" /></div>
+        </div>
+        <p class="form-privacy">Zero third-party sharing · Protected under our <a href="/privacy.html">Privacy Policy</a>.</p>
+        <div class="form-status" data-form-status role="status" aria-live="polite" hidden></div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn--accent btn--card"><i data-lucide="send" class="icon icon--16"></i><span>Book Consult</span></button>
+          <a class="btn btn--outline btn--card" data-whatsapp-cta="Homeowner" data-cta-source="${waCtaSource}" target="_blank" rel="noopener noreferrer"><i data-lucide="message-circle" class="icon icon--16"></i><span>WhatsApp</span></a>
+        </div>
+      </form>`;
+    }
+
+    const inlineMount = document.querySelector('[data-global-inline-enquiry]');
+    if (inlineMount) {
+      inlineMount.outerHTML = renderEnquiryFormHtml('inlineEnquiryForm', 'inline', 'inline_enquiry_form', 'inline_whatsapp_secondary');
+    }
+
+    const dlgMount = document.querySelector('[data-global-enquiry]');
+    if (dlgMount) {
+      dlgMount.outerHTML = `
+  <dialog class="enquiry-dialog" id="enquiryDialog" aria-labelledby="dialogTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">Ibhan Interiors · 24-Hour Personal Callback</p>
+          <h2 id="dialogTitle" data-dialog-title style="font-size: 1.5rem;">Tell Us About Your Home</h2>
+        </div>
+        <button type="button" class="dialog-close" data-close-dialog aria-label="Close enquiry modal">
+          <i data-lucide="x" class="icon icon--16"></i>
+          <span>Close</span>
+        </button>
+      </div>
+      ${renderEnquiryFormHtml('modalEnquiryForm', 'modal', 'modal_enquiry_form', 'modal_whatsapp_secondary')}
+    </div>
+  </dialog>`;
+    }
+  }
+  mountGlobalChrome();
+
   // 1. Initialize Lucide icons (1.5px stroke)
   function initIcons() {
     if (window.lucide && typeof window.lucide.createIcons === 'function') {

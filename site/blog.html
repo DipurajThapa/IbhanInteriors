@@ -34,48 +34,41 @@
     "publisher": { "@type": "Organization", "name": "Ibhan Interiors" }
   }
   </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How should I estimate a realistic 2-BHK or 3-BHK interior budget in Kolkata?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Calculate costs on usable carpet area and actual wardrobe, kitchen, and ceiling elevations rather than super built-up per-sq-ft rates. Ask for an itemized BOQ separating IS:710 BWP wet zones from dry joinery."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Why does Ibhan Interiors recommend BWP marine plywood over particle board?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Kolkata's monsoon humidity and under-sink condensation cause particle board to swell within 12–18 months. Certified IS:710 BWP marine plywood with 2mm PUR edge-banding keeps hinges and shutters alignment-true."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What should I check before accepting apartment handover from a builder?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Inspect bathroom floor slopes, window track rainproofing, electrical earthing, dampness near external walls, and plumbing pressure before starting interior carpentry."
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
-  <header class="topbar" id="topbar">
-    <a class="brand" href="/index.html#top">
-      <img class="brand__logo" src="/assets/brand/header-logo-light-bg.svg" alt="Ibhan Interiors" />
-    </a>
-
-    <nav class="nav-capsule" aria-label="Primary navigation">
-      <a class="nav-capsule__link" href="/index.html#top">Home</a>
-      <a class="nav-capsule__link" href="/services.html">Services</a>
-      <a class="nav-capsule__link" href="/portfolio/godrej-se7en-joka-3bhk.html">Portfolio</a>
-      <a class="nav-capsule__link nav-capsule__link--desktop is-active" href="/blog.html">Blog</a>
-      <a class="nav-capsule__link nav-capsule__link--desktop" href="/index.html#contact">Contact</a>
-      <a class="nav-capsule__link nav-capsule__link--desktop" href="/index.html#practice">About</a>
-    </nav>
-
-    <div class="topbar__actions">
-      <button type="button" class="menu-trigger" id="menuTrigger" aria-expanded="false" aria-controls="mobileDrawer">
-        <i data-lucide="menu" class="icon icon--16"></i>
-        <span>Menu</span>
-      </button>
-      <span class="topbar__divider" aria-hidden="true"></span>
-      <button type="button" class="btn btn--contact" data-open-enquiry="Homeowner" data-cta-source="blog_header_discuss_my_home">
-        <span>Discuss My Home</span>
-        <span class="btn__badge" aria-hidden="true"><i data-lucide="arrow-up-right" class="icon icon--16"></i></span>
-      </button>
-    </div>
-    <span class="topbar__progress" aria-hidden="true"></span>
-  </header>
-
-  <div class="mobile-drawer" id="mobileDrawer" aria-label="Mobile navigation">
-    <nav class="mobile-drawer__nav">
-      <a class="mobile-drawer__link" href="/index.html#top"><span>Home</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-      <a class="mobile-drawer__link" href="/services.html"><span>Services</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-      <a class="mobile-drawer__link" href="/portfolio/godrej-se7en-joka-3bhk.html"><span>Portfolio</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-      <a class="mobile-drawer__link is-active" href="/blog.html"><span>Blog</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-      <a class="mobile-drawer__link" href="/index.html#contact"><span>Contact</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-    </nav>
-    <div class="mobile-drawer__ctas">
-      <button type="button" class="btn btn--primary" data-open-enquiry="Homeowner" data-cta-source="blog_drawer_home"><span>Book Free Consultation</span></button>
-    </div>
-  </div>
+  <div data-global-header></div>
 
   <main>
     <section class="page-hero">
@@ -132,74 +125,37 @@
       </div>
     </section>
 
-    <section class="newsletter-section" id="newsletter" aria-label="Newsletter subscription">
+    <section class="section section--tint" id="faq">
       <div class="container">
-        <div class="newsletter-card">
+        <div class="section-head">
           <div>
-            <p class="eyebrow">Homeowner Notes · Newsletter</p>
-            <h2 class="newsletter-card__title">Quiet, Practical Interior Notes</h2>
-            <p class="newsletter-card__copy">Receive monthly guides on realistic 2-BHK / 3-BHK budgeting, handover checklists, and material care.</p>
+            <p class="eyebrow">Planning &amp; Material FAQ</p>
+            <h2>Quick Answers for Homeowners</h2>
           </div>
-          <form class="newsletter-form" id="newsletterForm" data-newsletter-form novalidate>
-            <label class="sr-only" for="newsletterEmail">Email address</label>
-            <div class="newsletter-form__row">
-              <input class="newsletter-form__input" id="newsletterEmail" name="email" type="email" required placeholder="Enter your email address" autocomplete="email" />
-              <button type="submit" class="btn btn--accent btn--card">
-                <i data-lucide="mail" class="icon icon--16"></i>
-                <span>Subscribe</span>
-              </button>
-            </div>
-            <p class="newsletter-form__note">One helpful email a month. Unsubscribe anytime.</p>
-            <div class="form-status" data-form-status role="status" aria-live="polite" hidden></div>
-          </form>
+          <p class="section-head__lede">Key takeaways from our South Kolkata cost, handover, and monsoon-material guides.</p>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary><span>How should I estimate a realistic 2-BHK or 3-BHK interior budget in Kolkata?</span><i data-lucide="plus" class="icon icon--16"></i></summary>
+            <div class="faq-item__body">Calculate costs on usable carpet area and actual wardrobe, kitchen, and ceiling elevations rather than super built-up per-sq-ft rates. Ask for an itemized BOQ separating IS:710 BWP wet zones from dry joinery.</div>
+          </details>
+          <details class="faq-item">
+            <summary><span>Why does Ibhan Interiors recommend BWP marine plywood over particle board?</span><i data-lucide="plus" class="icon icon--16"></i></summary>
+            <div class="faq-item__body">Kolkata's monsoon humidity and under-sink condensation cause particle board to swell within 12–18 months. Certified IS:710 BWP marine plywood with 2mm PUR edge-banding keeps hinges and shutters alignment-true.</div>
+          </details>
+          <details class="faq-item">
+            <summary><span>What should I check before accepting apartment handover from a builder?</span><i data-lucide="plus" class="icon icon--16"></i></summary>
+            <div class="faq-item__body">Inspect bathroom floor slopes, window track rainproofing, electrical earthing, dampness near external walls, and plumbing pressure before starting interior carpentry.</div>
+          </details>
         </div>
       </div>
     </section>
+    <div data-global-newsletter></div>
   </main>
-
-  <footer class="site-footer">
-    <div class="container footer-bottom" style="margin-top: 0; border-top: 0; padding-top: 0;">
-      <span>&copy; 2026 Ibhan Interiors</span>
-      <div class="footer-bottom__legal">
-        <a href="/index.html" style="color: var(--ib-platinum);">Home</a>
-        <a href="/services.html" style="color: var(--ib-platinum);">Services</a>
-        <a href="/portfolio/godrej-se7en-joka-3bhk.html" style="color: var(--ib-platinum);">Portfolio</a>
-        <a href="/privacy.html" style="color: var(--ib-platinum);">Privacy</a>
-        <a href="/cms.html" style="color: var(--ib-gold);">Blog CMS</a>
-      </div>
-    </div>
-  </footer>
+  <div data-global-footer></div>
 
   <!-- Modal -->
-  <dialog class="enquiry-dialog" id="enquiryDialog" aria-labelledby="dialogTitle">
-    <div class="dialog-inner">
-      <div class="dialog-head">
-        <div>
-          <p class="eyebrow">Ibhan Interiors · 24-Hour Personal Callback</p>
-          <h2 id="dialogTitle" data-dialog-title style="font-size: 1.5rem;">Tell Us About Your Home</h2>
-        </div>
-        <button type="button" class="dialog-close" data-close-dialog aria-label="Close modal">
-          <i data-lucide="x" class="icon icon--16"></i><span>Close</span>
-        </button>
-      </div>
-      <form class="enquiry-form" id="modalEnquiryForm" data-default-cta="blog_modal_form" novalidate>
-        <input type="hidden" name="audience_tag" value="Homeowner" />
-        <input type="hidden" name="cta_source" value="blog_modal_form" />
-        <div class="form-row-2">
-          <div class="field"><label for="blName">Your Name *</label><input id="blName" name="name" type="text" required placeholder="Full name" /></div>
-          <div class="field"><label for="blContact">Phone or Email *</label><input id="blContact" name="contact" type="text" required placeholder="Phone or email" /></div>
-        </div>
-        <div class="field"><label for="blLocation">Apartment / Neighbourhood *</label><input id="blLocation" name="project_location" type="text" required placeholder="e.g., Behala, Joka, Amtala, Tollygunge" /></div>
-        <div class="field"><label for="blBrief">Tell Us About Your Home *</label><textarea id="blBrief" name="brief" required placeholder="Flat size, handover date, and what matters most..."></textarea></div>
-        <p class="form-privacy">Zero third-party sharing · Protected under our <a href="/privacy.html">Privacy Policy</a>.</p>
-        <div class="form-status" data-form-status role="status" aria-live="polite" hidden></div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn--accent btn--card"><i data-lucide="send" class="icon icon--16"></i><span>Book Consult</span></button>
-          <a class="btn btn--outline btn--card" data-whatsapp-cta="Homeowner" data-cta-source="blog_modal_whatsapp" target="_blank" rel="noopener noreferrer"><span>WhatsApp</span></a>
-        </div>
-      </form>
-    </div>
-  </dialog>
+  <div data-global-enquiry></div>
 
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
   <script src="/js/site-config.js" defer></script>

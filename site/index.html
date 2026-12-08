@@ -105,52 +105,7 @@
   </script>
 </head>
 <body>
-  <header class="topbar" id="topbar">
-    <a class="brand" href="/index.html#top">
-      <img class="brand__logo" src="/assets/brand/header-logo-light-bg.svg" alt="Ibhan Interiors" />
-    </a>
-
-    <nav class="nav-capsule" aria-label="Primary navigation">
-      <a class="nav-capsule__link is-active" href="/index.html#top">Home</a>
-      <a class="nav-capsule__link" href="/services.html">Services</a>
-      <a class="nav-capsule__link" href="/portfolio/godrej-se7en-joka-3bhk.html">Portfolio</a>
-      <a class="nav-capsule__link nav-capsule__link--desktop" href="/blog.html">Blog</a>
-      <a class="nav-capsule__link nav-capsule__link--desktop" href="/index.html#contact">Contact</a>
-      <a class="nav-capsule__link nav-capsule__link--desktop" href="/index.html#practice">About</a>
-    </nav>
-
-    <div class="topbar__actions">
-      <button type="button" class="menu-trigger" id="menuTrigger" aria-expanded="false" aria-controls="mobileDrawer">
-        <i data-lucide="menu" class="icon icon--16"></i>
-        <span>Menu</span>
-      </button>
-      <span class="topbar__divider" aria-hidden="true"></span>
-      <button type="button" class="btn btn--contact" data-open-enquiry="Homeowner" data-cta-source="header_discuss_my_home">
-        <span>Discuss My Home</span>
-        <span class="btn__badge" aria-hidden="true">
-          <i data-lucide="arrow-up-right" class="icon icon--16"></i>
-        </span>
-      </button>
-    </div>
-    <span class="topbar__progress" aria-hidden="true"></span>
-  </header>
-
-  <div class="mobile-drawer" id="mobileDrawer" aria-label="Mobile navigation">
-    <nav class="mobile-drawer__nav">
-      <a class="mobile-drawer__link is-active" href="/index.html#top"><span>Home</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-      <a class="mobile-drawer__link" href="/services.html"><span>Services &amp; Galleries</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-      <a class="mobile-drawer__link" href="/portfolio/godrej-se7en-joka-3bhk.html"><span>Portfolio: 3-BHK Concept</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-      <a class="mobile-drawer__link" href="/blog.html"><span>Blog &amp; Cost Guide</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-      <a class="mobile-drawer__link" href="/index.html#contact"><span>Free Consultation</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-      <a class="mobile-drawer__link" href="/index.html#practice"><span>How We Work &amp; FAQ</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-    </nav>
-    <div class="mobile-drawer__ctas">
-      <button type="button" class="btn btn--primary" data-open-enquiry="Homeowner" data-cta-source="drawer_discuss_my_home">
-        <i data-lucide="home" class="icon icon--16"></i>
-        <span>Book Free Consultation</span>
-      </button>
-    </div>
-  </div>
+  <div data-global-header></div>
 
   <main id="top">
     <!-- ====================================================================
@@ -593,395 +548,53 @@
             <p class="contact-card__sub">Personal callback within 24 hours · Zero obligation</p>
           </div>
 
-          <form class="enquiry-form" id="inlineEnquiryForm" data-default-cta="inline_contact_form" novalidate>
-            <input type="hidden" name="audience_tag" value="Homeowner" />
-            <input type="hidden" name="cta_source" value="inline_contact_form" />
-
-            <div class="form-row-2">
-              <div class="field">
-                <label for="inlineName">Your Name *</label>
-                <input id="inlineName" name="name" type="text" required placeholder="e.g., Anirban Chatterjee" autocomplete="name" />
-              </div>
-              <div class="field">
-                <label for="inlineContact">Phone or Email *</label>
-                <input id="inlineContact" name="contact" type="text" required placeholder="+91 96119... or email" />
-              </div>
-            </div>
-
-            <div class="field">
-              <label for="inlineLocation">Apartment / Neighbourhood *</label>
-              <input id="inlineLocation" name="project_location" type="text" required placeholder="e.g., Behala, Joka, Amtala, Tollygunge" />
-            </div>
-
-            <div class="field">
-              <label for="inlineBrief">Tell Us About Your Home *</label>
-              <textarea id="inlineBrief" name="brief" required placeholder="Flat size (2-BHK / 3-BHK), handover date, and what matters most."></textarea>
-            </div>
-
-            <div class="form-row-2">
-              <div class="field">
-                <label for="inlineBudget">Comfort Budget <span class="field__opt">(Optional)</span></label>
-                <select id="inlineBudget" name="budget_range">
-                  <option value="">Prefer to discuss on call</option>
-                  <option value="Under ₹10L">Under ₹10 Lakhs</option>
-                  <option value="₹10L – ₹18L">₹10L – ₹18 Lakhs</option>
-                  <option value="₹18L – ₹28L">₹18L – ₹28 Lakhs</option>
-                  <option value="₹28L+">₹28 Lakhs+</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="inlineStart">Target Move-In <span class="field__opt">(Optional)</span></label>
-                <input id="inlineStart" name="target_start_date" type="month" />
-              </div>
-            </div>
-
-            <p class="form-privacy">By submitting, you agree to our <a href="/privacy.html">Privacy Policy</a>.</p>
-
-            <div class="form-status" data-form-status role="status" aria-live="polite" hidden></div>
-
-            <div class="form-actions">
-              <button type="submit" class="btn btn--accent btn--card">
-                <i data-lucide="send" class="icon icon--16"></i>
-                <span>Book Consult</span>
-              </button>
-              <a class="btn btn--outline btn--card" data-whatsapp-cta="Homeowner" data-cta-source="inline_whatsapp_secondary" target="_blank" rel="noopener noreferrer">
-                <i data-lucide="message-circle" class="icon icon--16"></i>
-                <span>WhatsApp</span>
-              </a>
-            </div>
-          </form>
+          <div data-global-inline-enquiry></div>
         </div>
       </div>
     </section>
-
     <!-- ====================================================================
-         BOTTOM PRACTICE SECTION (#practice / #about) · Moved to Bottom
+         HOMEOWNER FAQS & ABOUT LINK (#faq)
          ==================================================================== -->
-    <section class="section section--tint" id="practice">
-      <span id="about" aria-hidden="true"></span>
-
+    <section class="section section--tint" id="faq">
       <div class="container">
         <div class="section-head reveal">
           <div>
-            <p class="eyebrow">Ibhan Interiors · Scope &amp; Delivery Schedule</p>
-            <h2>What We Design &amp; Build for Modern Homes</h2>
+            <p class="eyebrow">Ibhan Interiors · Quick Answers</p>
+            <h2>Common Questions from South Kolkata Homeowners</h2>
           </div>
-          <p class="section-head__lede">A phase-locked residential workflow with clear weekly deliverables, written BOQ pricing, and single-point handover.</p>
-        </div>
-
-        <div class="ledger ledger--4col reveal" role="region" aria-label="Homeowner delivery standards">
-          <div class="ledger__cell">
-            <i data-lucide="home" class="icon ledger__icon"></i>
-            <span class="ledger__label">Homes We Shape</span>
-            <span class="ledger__val">2-BHK &amp; 3-BHK</span>
-            <span class="ledger__sub">850–1,650 sq ft carpet area apartments &amp; villas</span>
-          </div>
-          <div class="ledger__cell">
-            <i data-lucide="calendar-clock" class="icon ledger__icon"></i>
-            <span class="ledger__label">Turnkey Duration</span>
-            <span class="ledger__val">12–16 Weeks</span>
-            <span class="ledger__sub">4 wks planning + 8–10 wks build + 2 wks snag-check</span>
-          </div>
-          <div class="ledger__cell">
-            <i data-lucide="shield-check" class="icon ledger__icon"></i>
-            <span class="ledger__label">Material Standard</span>
-            <span class="ledger__val">IS:710 BWP &amp; Hettich</span>
-            <span class="ledger__sub">Moisture-proof plywood, 2mm PUR edge-band, soft-close</span>
-          </div>
-          <div class="ledger__cell">
-            <i data-lucide="file-text" class="icon ledger__icon"></i>
-            <span class="ledger__label">Cost &amp; Response SLA</span>
-            <span class="ledger__val">Itemized Room BOQ</span>
-            <span class="ledger__sub">Locked rates before work starts · 24-hr reply</span>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">
+            <p class="section-head__lede" style="margin:0;">Clear answers on BOQ pricing, blueprint vs. turnkey options, and our 4-phase delivery schedule.</p>
+            <a class="btn btn--outline btn--card" href="/about.html">
+              <span>About &amp; 4-Phase Process</span>
+              <i data-lucide="arrow-up-right" class="icon icon--16"></i>
+            </a>
           </div>
         </div>
-
-        <!-- Logical Time & Work Breakup -->
-        <div class="phase-block reveal" aria-label="Phase-by-phase work and timeline breakup">
-          <div class="phase-block__head">
-            <h3 class="phase-block__title">Phase-by-Phase Time &amp; Work Breakup</h3>
-            <span class="phase-block__note">Typical 2-BHK completes in 12–14 weeks · 3-BHK in 14–16 weeks</span>
-          </div>
-          <div class="phase-grid">
-            <article class="phase-card">
-              <div class="phase-card__top">
-                <span class="phase-card__step">Phase 01</span>
-                <span class="phase-card__weeks">Weeks 1–2</span>
-              </div>
-              <h4 class="phase-card__title">Site Audit &amp; Space Plan</h4>
-              <ul class="phase-card__list">
-                <li>Laser site measurement &amp; builder plan check</li>
-                <li>Room-by-room storage &amp; appliance mapping</li>
-                <li>Preliminary budget band &amp; 2D furniture layout</li>
-              </ul>
-              <div class="phase-card__gate">Gate 1 · Layout &amp; budget band sign-off</div>
-            </article>
-
-            <article class="phase-card">
-              <div class="phase-card__top">
-                <span class="phase-card__step">Phase 02</span>
-                <span class="phase-card__weeks">Weeks 3–4</span>
-              </div>
-              <h4 class="phase-card__title">3D Visuals, MEP &amp; Locked BOQ</h4>
-              <ul class="phase-card__list">
-                <li>Photoreal 3D room views &amp; finish sample board</li>
-                <li>Concealed electrical, lighting &amp; plumbing drawings</li>
-                <li>Itemized room-wise BOQ with fixed brand specs</li>
-              </ul>
-              <div class="phase-card__gate">Gate 2 · Material &amp; fixed BOQ approval</div>
-            </article>
-
-            <article class="phase-card">
-              <div class="phase-card__top">
-                <span class="phase-card__step">Phase 03</span>
-                <span class="phase-card__weeks">Weeks 5–12</span>
-              </div>
-              <h4 class="phase-card__title">Factory Joinery &amp; Site Build</h4>
-              <ul class="phase-card__list">
-                <li>False ceiling, wiring, tiling &amp; wet-area waterproofing</li>
-                <li>CNC-cut BWP modular kitchen &amp; wardrobe fabrication</li>
-                <li>On-site carpentry installation &amp; weekly photo updates</li>
-              </ul>
-              <div class="phase-card__gate">Gate 3 · Pre-paint &amp; carcass inspection</div>
-            </article>
-
-            <article class="phase-card">
-              <div class="phase-card__top">
-                <span class="phase-card__step">Phase 04</span>
-                <span class="phase-card__weeks">Weeks 13–16</span>
-              </div>
-              <h4 class="phase-card__title">Finishing, Snag-Check &amp; Handover</h4>
-              <ul class="phase-card__list">
-                <li>Final coat paint, hardware alignment &amp; deep clean</li>
-                <li>40-point electrical, plumbing &amp; hinge quality audit</li>
-                <li>Warranty dossier &amp; move-in handover (Wk 14 for 2-BHK, Wk 16 for 3-BHK)</li>
-              </ul>
-              <div class="phase-card__gate">Gate 4 · Zero-snag handover sign-off</div>
-            </article>
-          </div>
-        </div>
-
-        <div class="scope-cols reveal">
-          <article class="scope-col">
-            <div class="card-kicker"><span class="card-kicker__num">01</span><span class="card-kicker__label">Design &amp; Documentation Track</span><span class="card-kicker__rule" aria-hidden="true"></span></div>
-            <h3 class="scope-col__title">Home Blueprint &amp; Itemized BOQ</h3>
-            <div class="scope-meta">
-              <span class="scope-meta__pill">Weeks 1–4 (4 Weeks)</span>
-              <span class="scope-meta__pill">Phases 01–02</span>
-            </div>
-            <p class="scope-col__body">Ideal if you want complete technical clarity and contractor-ready drawings before committing to execution.</p>
-            <ul class="scope-list">
-              <li><i data-lucide="check" class="icon icon--16"></i><span>Measured 2D furniture, electrical, lighting &amp; plumbing layouts</span></li>
-              <li><i data-lucide="check" class="icon icon--16"></i><span>3D room visuals with laminate, veneer &amp; stone palette</span></li>
-              <li><i data-lucide="check" class="icon icon--16"></i><span>Line-by-line itemized BOQ with plywood &amp; hardware specs</span></li>
-            </ul>
-            <div class="scope-col__foot">
-              <button type="button" class="btn btn--solid btn--card" data-open-enquiry="Homeowner" data-cta-source="scope_blueprint">
-                <span>Discuss Blueprint</span>
-                <i data-lucide="arrow-up-right" class="icon icon--16"></i>
-              </button>
-            </div>
-          </article>
-
-          <article class="scope-col">
-            <div class="card-kicker"><span class="card-kicker__num">02</span><span class="card-kicker__label">Turnkey Design + Build Track</span><span class="card-kicker__rule" aria-hidden="true"></span></div>
-            <h3 class="scope-col__title">End-to-End Home Delivery</h3>
-            <div class="scope-meta">
-              <span class="scope-meta__pill">Weeks 1–14 (2-BHK) · 16 (3-BHK)</span>
-              <span class="scope-meta__pill">All 4 Phases</span>
-            </div>
-            <p class="scope-col__body">Single-point accountability from bare apartment shell to move-in, backed by milestone schedules and weekly updates.</p>
-            <ul class="scope-list">
-              <li><i data-lucide="check" class="icon icon--16"></i><span>Full Phase 01–02 blueprint, 3D views &amp; fixed-price BOQ</span></li>
-              <li><i data-lucide="check" class="icon icon--16"></i><span>Factory-finished IS:710 BWP kitchens, wardrobes &amp; civil/MEP</span></li>
-              <li><i data-lucide="check" class="icon icon--16"></i><span>Dedicated site supervisor, weekly tracker &amp; 40-point handover</span></li>
-            </ul>
-            <div class="scope-col__foot">
-              <button type="button" class="btn btn--solid btn--card" data-open-enquiry="Homeowner" data-cta-source="scope_turnkey">
-                <span>Book Home Visit</span>
-                <i data-lucide="arrow-up-right" class="icon icon--16"></i>
-              </button>
-            </div>
-          </article>
-        </div>
-
         <div class="faq-list reveal">
           <details class="faq-item">
-            <summary>
-              <span>Do I stay protected from hidden costs and midway surprises?</span>
-              <i data-lucide="plus" class="icon icon--16"></i>
-            </summary>
+            <summary><span>Do I stay protected from hidden costs and midway surprises?</span><i data-lucide="plus" class="icon icon--16"></i></summary>
             <div class="faq-item__body">Yes. Before work starts, you approve an itemized Bill of Quantities (BOQ) listing plywood grades, fittings, finishes, and room totals in writing.</div>
           </details>
           <details class="faq-item">
-            <summary>
-              <span>Can I choose planning drawings alone or complete turnkey delivery?</span>
-              <i data-lucide="plus" class="icon icon--16"></i>
-            </summary>
-            <div class="faq-item__body">Yes. Choose Home Blueprint &amp; BOQ for full plans and specifications, or End-to-End Home Delivery for single-point accountability through handover.</div>
+            <summary><span>Can I choose planning drawings alone or complete turnkey delivery?</span><i data-lucide="plus" class="icon icon--16"></i></summary>
+            <div class="faq-item__body">Yes. Choose Home Blueprint &amp; BOQ (Weeks 1–4) for full plans and specifications, or End-to-End Home Delivery (12–16 weeks) for single-point accountability through handover.</div>
           </details>
           <details class="faq-item">
-            <summary>
-              <span>Are the 3-BHK walkthrough visuals from a completed apartment?</span>
-              <i data-lucide="plus" class="icon icon--16"></i>
-            </summary>
+            <summary><span>Are the 3-BHK walkthrough visuals from a completed apartment?</span><i data-lucide="plus" class="icon icon--16"></i></summary>
             <div class="faq-item__body">No. Every walkthrough visual on this website is an Independent Concept Study created by Ibhan Interiors to show calm, monsoon-ready living.</div>
           </details>
           <details class="faq-item">
-            <summary>
-              <span>What happens after I request a consultation?</span>
-              <i data-lucide="plus" class="icon icon--16"></i>
-            </summary>
+            <summary><span>What happens after I request a consultation?</span><i data-lucide="plus" class="icon icon--16"></i></summary>
             <div class="faq-item__body">Your enquiry comes straight to Ibhan Interiors with zero third-party sharing, and we call or email back within 24 hours for a calm floor-plan review.</div>
           </details>
         </div>
       </div>
     </section>
-
-    <!-- ====================================================================
-         NEWSLETTER SUBSCRIPTION SECTION (#newsletter)
-         ==================================================================== -->
-    <section class="newsletter-section" id="newsletter" aria-label="Newsletter subscription">
-      <div class="container">
-        <div class="newsletter-card reveal">
-          <div>
-            <p class="eyebrow">Homeowner Notes · Newsletter</p>
-            <h2 class="newsletter-card__title">Quiet, Practical Interior Notes</h2>
-            <p class="newsletter-card__copy">Receive monthly guides on realistic 2-BHK / 3-BHK budgeting, handover checklists, and material care. No spam, ever.</p>
-          </div>
-          <form class="newsletter-form" id="newsletterForm" data-newsletter-form novalidate>
-            <label class="sr-only" for="newsletterEmail">Email address</label>
-            <div class="newsletter-form__row">
-              <input class="newsletter-form__input" id="newsletterEmail" name="email" type="email" required placeholder="Enter your email address" autocomplete="email" />
-              <button type="submit" class="btn btn--accent btn--card">
-                <i data-lucide="mail" class="icon icon--16"></i>
-                <span>Subscribe</span>
-              </button>
-            </div>
-            <p class="newsletter-form__note">One helpful email a month. Unsubscribe anytime.</p>
-            <div class="form-status" data-form-status role="status" aria-live="polite" hidden></div>
-          </form>
-        </div>
-      </div>
-    </section>
+    <div data-global-newsletter></div>
   </main>
 
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-grid">
-        <div>
-          <img class="footer-logo" src="/assets/brand/header-logo-dark-bg.svg" alt="Ibhan Interiors" />
-          <p style="color: var(--ib-platinum); max-width: 38ch;">Rooms that last. Calm, practical residential interiors delivered with transparent budgets and single-point accountability.</p>
-          <p style="margin-top: 10px; color: var(--ib-platinum); font-size: 0.8125rem;">
-            <strong style="color:#ffffff;">Service Areas:</strong> Behala, Parnasree, Sakher Bazar, Thakurpukur, Joka, Pailan, Amtala, Tollygunge, Lake Gardens, Kudghat, Bansdroni, Naktala, Garia &amp; Sonarpur.
-          </p>
-        </div>
-
-        <div>
-          <p class="footer-title">Navigation</p>
-          <ul class="footer-links">
-            <li><a href="/index.html#top">Home</a></li>
-            <li><a href="/services.html">Services &amp; Galleries</a></li>
-            <li><a href="/portfolio/godrej-se7en-joka-3bhk.html">Portfolio</a></li>
-            <li><a href="/blog.html">Blog</a></li>
-            <li><a href="/index.html#practice">About &amp; Process</a></li>
-            <li><a href="/cms.html">Blog CMS Studio</a></li>
-          </ul>
-        </div>
-
-        <div>
-          <p class="footer-title">Contact &amp; Studio</p>
-          <ul class="footer-links">
-            <li><a data-studio-phone href="tel:+919611987667">+91 96119 87667</a></li>
-            <li><a data-studio-email href="mailto:ibhaninteriors@gmail.com">ibhaninteriors@gmail.com</a></li>
-            <li><span data-studio-address style="color: var(--ib-platinum); font-size:0.875rem;">Studio 3B, Lake Gardens, Kolkata 700045</span></li>
-            <li><a href="/crm.html">Studio CRM &amp; Analytics</a></li>
-          </ul>
-        </div>
-      </div>
-
-      <div class="footer-bottom">
-        <span>&copy; 2026 Ibhan Interiors. Independent concept visuals clearly labelled.</span>
-        <div class="footer-bottom__legal">
-          <a href="/privacy.html" style="color: var(--ib-platinum);">Privacy Policy</a>
-          <a href="/terms.html" style="color: var(--ib-platinum);">Terms of Engagement</a>
-        </div>
-      </div>
-    </div>
-  </footer>
-
-  <!-- Accessible Enquiry Modal (<dialog>) -->
-  <dialog class="enquiry-dialog" id="enquiryDialog" aria-labelledby="dialogTitle">
-    <div class="dialog-inner">
-      <div class="dialog-head">
-        <div>
-          <p class="eyebrow">Ibhan Interiors · 24-Hour Personal Callback</p>
-          <h2 id="dialogTitle" data-dialog-title style="font-size: 1.5rem;">Tell Us About Your Home</h2>
-        </div>
-        <button type="button" class="dialog-close" data-close-dialog aria-label="Close enquiry modal">
-          <i data-lucide="x" class="icon icon--16"></i>
-          <span>Close</span>
-        </button>
-      </div>
-
-      <form class="enquiry-form" id="modalEnquiryForm" data-default-cta="modal_enquiry_form" novalidate>
-        <input type="hidden" name="audience_tag" value="Homeowner" />
-        <input type="hidden" name="cta_source" value="modal_enquiry_form" />
-
-        <div class="form-row-2">
-          <div class="field">
-            <label for="modalName">Your Name *</label>
-            <input id="modalName" name="name" type="text" required placeholder="Full name" />
-          </div>
-          <div class="field">
-            <label for="modalContact">Phone or Email *</label>
-            <input id="modalContact" name="contact" type="text" required placeholder="Phone or email" />
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="modalLocation">Apartment / Neighbourhood *</label>
-          <input id="modalLocation" name="project_location" type="text" required placeholder="e.g., Behala, Joka, Amtala, Tollygunge" />
-        </div>
-
-        <div class="field">
-          <label for="modalBrief">Tell Us About Your Home *</label>
-          <textarea id="modalBrief" name="brief" required placeholder="Flat size, handover date, and what rooms matter most to your family..."></textarea>
-        </div>
-
-        <div class="form-row-2">
-          <div class="field">
-            <label for="modalBudget">Budget <span class="field__opt">(Optional)</span></label>
-            <select id="modalBudget" name="budget_range">
-              <option value="">Discuss on call</option>
-              <option value="Under ₹10L">Under ₹10 Lakhs</option>
-              <option value="₹10L – ₹18L">₹10L – ₹18 Lakhs</option>
-              <option value="₹18L – ₹28L">₹18L – ₹28 Lakhs</option>
-              <option value="₹28L+">₹28 Lakhs+</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="modalStart">Target Start <span class="field__opt">(Optional)</span></label>
-            <input id="modalStart" name="target_start_date" type="month" />
-          </div>
-        </div>
-
-        <p class="form-privacy">Zero third-party sharing · Protected under our <a href="/privacy.html">Privacy Policy</a>.</p>
-        <div class="form-status" data-form-status role="status" aria-live="polite" hidden></div>
-
-        <div class="form-actions">
-          <button type="submit" class="btn btn--accent btn--card">
-            <i data-lucide="send" class="icon icon--16"></i>
-            <span>Book Consult</span>
-          </button>
-          <a class="btn btn--outline btn--card" data-whatsapp-cta="Homeowner" data-cta-source="modal_whatsapp_secondary" target="_blank" rel="noopener noreferrer">
-            <i data-lucide="message-circle" class="icon icon--16"></i>
-            <span>WhatsApp</span>
-          </a>
-        </div>
-      </form>
-    </div>
-  </dialog>
+  <div data-global-footer></div>
+  <div data-global-enquiry></div>
 
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
   <script src="/js/site-config.js" defer></script>
