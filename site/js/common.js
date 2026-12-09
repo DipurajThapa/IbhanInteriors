@@ -766,7 +766,7 @@
     {
       intent: 'pricing_boq',
       keywords: ['cost', 'price', 'pricing', 'budget', 'boq', 'hidden', 'surprise', 'quote', 'rate', 'lakh', 'lakhs', 'estimate', '2bhk', '3bhk', '2-bhk', '3-bhk', 'expensive', 'cheap'],
-      answer: 'Every home is priced from your floor plan and written room-by-room Bill of Quantities (BOQ), listing board grades, hardware, inclusions, and exclusions before work starts.\nIllustrative Kolkata market ballparks: ~₹3.2L–₹5.5L+ for modular kitchens, ~₹2.4L–₹4.5L+ for bedroom wardrobes, ~₹8.5L–₹14L+ for 2-BHK essentials, and ~₹12.5L–₹25L+ for full 3-BHK interiors.\nDisclaimer: All figures are non-binding, subjective, and change with room scope, material choices, and flat condition.',
+      answer: 'Every home is priced from your floor plan and written room-by-room Bill of Quantities (BOQ), listing board grades, hardware, inclusions, and exclusions before work starts.\nIllustrative Kolkata market ballparks: ~₹3.2L–₹5.5L+ for modular kitchens, ~₹2.4L–₹4.5L+ for bedroom wardrobes, ~₹8.5L–₹13L+ for essential 3-BHK modular work, and ~₹13L–₹24L+ for full 3-BHK fit-outs.\nDisclaimer: All figures are non-binding, subjective, and change with room scope, material choices, and flat condition.',
       actions: [
         { type: 'link', label: 'Read 3-BHK Cost Guide', href: '/blog.html?post=3bhk-interior-cost-guide' },
         { type: 'enquiry', label: 'Request Free Consultation', cta: 'chat_boq_consult' },
