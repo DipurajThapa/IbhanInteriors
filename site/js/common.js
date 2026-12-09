@@ -27,7 +27,7 @@
     <nav class="nav-capsule" aria-label="Primary navigation">
       <a class="nav-capsule__link${cls(isHome)}" href="/#top">Home</a>
       <a class="nav-capsule__link${cls(isServices)}" href="/services.html">Services</a>
-      <a class="nav-capsule__link${cls(isPortfolio)}" href="/portfolio/godrej-se7en-joka-3bhk.html">Design Concept</a>
+      <a class="nav-capsule__link${cls(isPortfolio)}" href="/portfolio/joka-3bhk-concept.html">Design Concept</a>
       <a class="nav-capsule__link nav-capsule__link--desktop${cls(isAbout)}" href="/about.html">About</a>
       <a class="nav-capsule__link nav-capsule__link--desktop${cls(isBlog)}" href="/blog.html">Guides</a>
       <a class="nav-capsule__link nav-capsule__link--desktop" href="/#contact">Contact</a>
@@ -39,7 +39,7 @@
       </button>
       <span class="topbar__divider" aria-hidden="true"></span>
       <button type="button" class="btn btn--contact" data-open-enquiry="Homeowner" data-cta-source="header_discuss_my_home">
-        <span>Request Free Consultation</span>
+        <span class="btn__label--long">Request Free Consultation</span><span class="btn__label--short" aria-hidden="true">Free Consult</span>
         <span class="btn__badge" aria-hidden="true"><i data-lucide="arrow-up-right" class="icon icon--16"></i></span>
       </button>
     </div>
@@ -49,7 +49,7 @@
     <nav class="mobile-drawer__nav">
       <a class="mobile-drawer__link${cls(isHome)}" href="/#top"><span>Home</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
       <a class="mobile-drawer__link${cls(isServices)}" href="/services.html"><span>Services</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-      <a class="mobile-drawer__link${cls(isPortfolio)}" href="/portfolio/godrej-se7en-joka-3bhk.html"><span>Design Concept</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
+      <a class="mobile-drawer__link${cls(isPortfolio)}" href="/portfolio/joka-3bhk-concept.html"><span>Design Concept</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
       <a class="mobile-drawer__link${cls(isAbout)}" href="/about.html"><span>About</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
       <a class="mobile-drawer__link${cls(isBlog)}" href="/blog.html"><span>Guides</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
       <a class="mobile-drawer__link" href="/#contact"><span>Contact</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
@@ -101,7 +101,7 @@
           <img class="footer-logo" src="/assets/brand/header-logo-dark-bg.svg" alt="Ibhan Interiors" loading="lazy" />
           <p style="color: var(--ib-platinum); max-width: 38ch;">Rooms that last. Calm, practical residential interiors delivered with transparent budgets and single-point accountability.</p>
           <p style="margin-top: 10px; color: var(--ib-platinum); font-size: 0.8125rem;">
-            <strong style="color:#ffffff;">Service Areas:</strong> Behala, Parnasree, Sakher Bazar, Thakurpukur, Joka, Pailan, Amtala, Tollygunge, Lake Gardens, Kudghat, Bansdroni, Naktala, Garia &amp; Sonarpur.
+            <strong style="color:#ffffff;">Service Areas:</strong> Behala, Parnasree, Sakher Bazar, Thakurpukur, Joka, Pailan, Amtala, Tollygunge, Kudghat, Bansdroni, Naktala, Garia &amp; Sonarpur.
           </p>
         </div>
         <div>
@@ -109,18 +109,18 @@
           <ul class="footer-links">
             <li><a href="/#top">Home</a></li>
             <li><a href="/services.html">Services</a></li>
-            <li><a href="/portfolio/godrej-se7en-joka-3bhk.html">Design Concept</a></li>
+            <li><a href="/portfolio/joka-3bhk-concept.html">Design Concept</a></li>
             <li><a href="/about.html">About</a></li>
             <li><a href="/blog.html">Guides</a></li>
             <li><a href="/#contact">Request Free Consultation</a></li>
           </ul>
         </div>
         <div>
-          <p class="footer-title">Contact &amp; Studio</p>
+          <p class="footer-title">Contact</p>
           <ul class="footer-links">
             <li><a data-studio-phone href="tel:+919611987667">+91 96119 87667</a></li>
             <li><a data-studio-email href="mailto:ibhaninteriors@gmail.com">ibhaninteriors@gmail.com</a></li>
-            <li><span data-studio-address style="color: var(--ib-platinum); font-size:0.875rem;">Studio 3B, Lake Gardens, Kolkata 700045 (By Appointment)</span></li>
+            <li><span data-studio-address style="color: var(--ib-platinum); font-size:0.875rem;">Joka, Kolkata 700104 (By Appointment)</span></li>
           </ul>
         </div>
       </div>
@@ -144,7 +144,7 @@
           <div class="field"><label for="${idPrefix}Name">Your Name *</label><input id="${idPrefix}Name" name="name" type="text" required placeholder="Full name" autocomplete="name" /></div>
           <div class="field"><label for="${idPrefix}Contact">Phone or Email *</label><input id="${idPrefix}Contact" name="contact" type="text" required placeholder="+91 96119... or email" /></div>
         </div>
-        <div class="field"><label for="${idPrefix}Location">Property or Neighbourhood *</label><input id="${idPrefix}Location" name="project_location" type="text" required placeholder="e.g., Behala, Joka, Tollygunge, Lake Gardens, Garia" /></div>
+        <div class="field"><label for="${idPrefix}Location">Property or Neighbourhood *</label><input id="${idPrefix}Location" name="project_location" type="text" required placeholder="e.g., Behala, Joka, Tollygunge, Garia" /></div>
         <div class="field"><label for="${idPrefix}Brief">What Would You Like Help With? *</label><textarea id="${idPrefix}Brief" name="brief" required placeholder="2-BHK / 3-BHK flat or single room (e.g. kitchen, wardrobes), design-only or full fit-out. You can share your floor plan when we reply."></textarea></div>
         <div class="form-row-2">
           <div class="field">
@@ -205,13 +205,13 @@
     </div>
   </dialog>
   <div class="chat-widget" id="ibhanChatWidget" aria-live="polite">
-    <section class="chat-panel" id="ibhanChatPanel" role="dialog" aria-label="Ibhan Interiors Studio Assistant" hidden>
+    <section class="chat-panel" id="ibhanChatPanel" role="dialog" aria-label="Ibhan Interiors Assistant" hidden>
       <div class="chat-panel__head">
         <div>
-          <p class="chat-panel__eyebrow">Ibhan Studio Assistant</p>
+          <p class="chat-panel__eyebrow">Ibhan Interiors Assistant</p>
           <h2 class="chat-panel__title">Instant Home Planning Answers</h2>
         </div>
-        <button type="button" class="chat-panel__close" id="ibhanChatClose" aria-label="Close studio assistant">
+        <button type="button" class="chat-panel__close" id="ibhanChatClose" aria-label="Close assistant">
           <i data-lucide="x" class="icon icon--16"></i>
         </button>
       </div>
@@ -225,7 +225,7 @@
         </button>
       </form>
     </section>
-    <button type="button" class="chat-launcher" id="ibhanChatLauncher" aria-label="Open Ibhan Studio Assistant" title="Ask Studio Assistant" aria-expanded="false" aria-controls="ibhanChatPanel">
+    <button type="button" class="chat-launcher" id="ibhanChatLauncher" aria-label="Open Ibhan Interiors Assistant" title="Ask Ibhan Interiors" aria-expanded="false" aria-controls="ibhanChatPanel">
       <i data-lucide="message-square" class="icon icon--20"></i>
     </button>
   </div>`;
@@ -511,14 +511,14 @@
         `Request Ref: #${(data && data.lead_id) || 'Pending'} (Preferred slot — confirmed via callback)`,
         `Location: ${(payload && payload.project_location) || '-'}`,
         `Brief: ${(payload && payload.brief) || '-'}`,
-        'Studio Contact: +91 96119 87667 · ibhaninteriors@gmail.com',
+        'Contact: +91 96119 87667 · ibhaninteriors@gmail.com',
       ].join('\n');
       const params = new URLSearchParams({
         action: 'TEMPLATE',
         text: title,
         dates,
         details,
-        location: 'Phone / Video Call or Studio 3B, Lake Gardens, Kolkata 700045 (By Appointment)',
+        location: 'Phone / Video Call or Joka, Kolkata 700104 (By Appointment)',
       });
       return `https://calendar.google.com/calendar/render?${params.toString()}`;
     }
@@ -766,7 +766,7 @@
     {
       intent: 'pricing_boq',
       keywords: ['cost', 'price', 'pricing', 'budget', 'boq', 'hidden', 'surprise', 'quote', 'rate', 'lakh', 'lakhs', 'estimate', '2bhk', '3bhk', '2-bhk', '3-bhk', 'expensive', 'cheap'],
-      answer: 'Every home is priced from your floor plan and written room-by-room Bill of Quantities (BOQ), listing board grades, hardware, inclusions, and exclusions before work starts.\nIllustrative Kolkata market ballparks: ~₹3.2L–₹5.5L+ for modular kitchens, ~₹2.4L–₹4.5L+ for bedroom wardrobes, ~₹8.5L–₹14L+ for 2-BHK essentials, and ~₹12.5L–₹25L+ for full 3-BHK interiors.\nDisclaimer: All figures are non-binding, subjective, and change with room scope, material choices, and flat condition.',
+      answer: 'Every home is priced from your floor plan and written room-by-room Bill of Quantities (BOQ), listing board grades, hardware, inclusions, and exclusions before work starts.\nIllustrative Kolkata market ballparks: ~₹3.2L–₹5.5L+ for modular kitchens, ~₹2.4L–₹4.5L+ for bedroom wardrobes, ~₹8.5L–₹13L+ for essential 3-BHK modular work, and ~₹13L–₹24L+ for full 3-BHK fit-outs.\nDisclaimer: All figures are non-binding, subjective, and change with room scope, material choices, and flat condition.',
       actions: [
         { type: 'link', label: 'Read 3-BHK Cost Guide', href: '/blog.html?post=3bhk-interior-cost-guide' },
         { type: 'enquiry', label: 'Request Free Consultation', cta: 'chat_boq_consult' },
@@ -810,11 +810,11 @@
     },
     {
       intent: 'areas_location',
-      keywords: ['where', 'location', 'area', 'areas', 'serve', 'kolkata', 'south', 'behala', 'joka', 'tollygunge', 'lake gardens', 'amtala', 'thakurpukur', 'garia', 'sonarpur', 'parnasree', 'bansdroni', 'naktala', 'kudghat', 'pailan', 'address', 'studio', 'visit', 'villa', 'house'],
-      answer: 'Our studio base is at Studio 3B, Lake Gardens, Kolkata 700045 (visits by appointment). We primarily serve 2 & 3 BHK flats across South Kolkata: Behala, Parnasree, Sakher Bazar, Thakurpukur, Joka, Pailan, Amtala, Tollygunge, Lake Gardens, Kudghat, Bansdroni, Naktala, Garia, and Sonarpur. For independent houses or other localities, share your floor plan for a fit check.',
+      keywords: ['where', 'location', 'area', 'areas', 'serve', 'kolkata', 'south', 'behala', 'joka', 'tollygunge', 'amtala', 'thakurpukur', 'garia', 'sonarpur', 'parnasree', 'bansdroni', 'naktala', 'kudghat', 'pailan', 'address', 'studio', 'visit', 'villa', 'house'],
+      answer: 'We are based in Joka, Kolkata 700104 (visits by appointment). We primarily serve 2 & 3 BHK flats across South Kolkata: Behala, Parnasree, Sakher Bazar, Thakurpukur, Joka, Pailan, Amtala, Tollygunge, Kudghat, Bansdroni, Naktala, Garia, and Sonarpur. For independent houses or other localities, share your floor plan for a fit check.',
       actions: [
         { type: 'enquiry', label: 'Check Locality Fit', cta: 'chat_site_visit' },
-        { type: 'whatsapp', label: 'WhatsApp Studio', cta: 'chat_location_wa' },
+        { type: 'whatsapp', label: 'WhatsApp Ibhan', cta: 'chat_location_wa' },
       ],
     },
     {
@@ -822,7 +822,7 @@
       keywords: ['real', 'actual', 'completed', 'concept', 'walkthrough', 'render', 'visual', 'visuals', 'photo', 'photos'],
       answer: 'The 3-BHK walkthrough and room visuals on this site are an independent design concept study for Joka, South Kolkata. They illustrate proposed layouts and material choices rather than a completed client site or official developer project.',
       actions: [
-        { type: 'link', label: 'View Joka 3-BHK Concept', href: '/portfolio/godrej-se7en-joka-3bhk.html' },
+        { type: 'link', label: 'View Joka 3-BHK Concept', href: '/portfolio/joka-3bhk-concept.html' },
       ],
     },
     {
@@ -845,7 +845,7 @@
     {
       intent: 'greeting',
       keywords: ['hi', 'hello', 'hey', 'namaste', 'help', 'start'],
-      answer: 'Hello! I am the Ibhan Interiors Studio Assistant. Ask me about South Kolkata areas served, scope-based timelines, illustrative 3-BHK cost factors, kitchen materials, or requesting a free consultation.',
+      answer: 'Hello! I am the Ibhan Interiors Assistant. Ask me about South Kolkata areas served, scope-based timelines, illustrative 3-BHK cost factors, kitchen materials, or requesting a free consultation.',
       actions: [
         { type: 'enquiry', label: 'Request Free Consultation', cta: 'chat_greet_consult' },
       ],
@@ -897,7 +897,7 @@
         answer: 'I can help with South Kolkata service areas, scope-based timelines, illustrative BOQ cost factors, kitchen cabinet materials, single-room vs. full-home options, and consultation requests.',
         actions: [
           { type: 'enquiry', label: 'Request Free Consultation', cta: 'chat_fallback_consult' },
-          { type: 'whatsapp', label: 'WhatsApp Studio', cta: 'chat_fallback_wa' },
+          { type: 'whatsapp', label: 'WhatsApp Ibhan', cta: 'chat_fallback_wa' },
         ],
         suggestions: CHAT_DEFAULT_CHIPS,
       };

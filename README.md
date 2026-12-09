@@ -13,7 +13,7 @@ Production web application for **Ibhan Interiors** (South Kolkata residential in
   - Six dedicated service pages: **Full-Home Interiors (2 & 3 BHK)**, **Modular Kitchens**, **Wardrobes & Storage**, **False Ceiling & Lighting**, **Home & Bathroom Renovation**, and **Living, Balcony & Pooja**.
   - Unified scope-based indicative timelines and explicit project-subjective pricing/schedule disclaimers.
   - **22 deduplicated interior concept visuals** served through a full-viewport two-column architectural showcase lightbox (`service-gallery.js`) with ambient blurred backdrop, floating navigation controls, interactive thumbnail switcher, and direct concept consultation prefill.
-- **Joka 3-BHK Independent Design Concept (`/portfolio/godrej-se7en-joka-3bhk.html`)**: Top-down floor plan study and 7-room proposed interior breakdown with transparent independent concept study disclosures.
+- **Joka 3-BHK Independent Design Concept (`/portfolio/joka-3bhk-concept.html`)**: Top-down floor plan study and 7-room proposed interior breakdown with transparent independent concept study disclosures.
 - **Server-Side Rendered (SSR) Planning Guides (`/blog.html`, `/blog.html?post=<slug>`)**:
   - `tools/server.py` pre-renders article `<title>`, `<meta name="description">`, self-canonical URLs, Open Graph tags, `Article` JSON-LD, and full HTML blocks directly from SQLite so search engines and generative AI crawlers index full articles without relying on client-side API fetches, while returning HTTP `404` for unknown slugs.
   - Interactive hub with topic filters, live search, auto-generated table of contents, and share controls.
@@ -48,7 +48,7 @@ Production web application for **Ibhan Interiors** (South Kolkata residential in
 │   ├── about.html                        # Founder leadership, 4-stage process & South Kolkata coverage
 │   ├── services.html                     # Services hub (Full-Home vs. Single-Room options)
 │   ├── services/*.html                   # 6 dedicated service detail & concept gallery pages
-│   ├── portfolio/godrej-se7en-joka-3bhk.html
+│   ├── portfolio/joka-3bhk-concept.html
 │   ├── blog.html                         # SSR + interactive homeowner planning guides
 │   ├── privacy.html & terms.html         # Privacy disclosure & subjective cost/timeline terms
 │   ├── cms.html & crm.html               # Staff-only Blog/Newsletter CMS & Lead CRM
@@ -81,7 +81,7 @@ python tools/server.py 8090
 
 Open [http://127.0.0.1:8090/](http://127.0.0.1:8090/). On first run, `data/crm.sqlite3` and starter planning guides initialize automatically, and a local development password is written to `data/.staff_password`.
 
-- **Public Pages:** `/` · `/services.html` · `/portfolio/godrej-se7en-joka-3bhk.html` · `/about.html` · `/blog.html`
+- **Public Pages:** `/` · `/services.html` · `/portfolio/joka-3bhk-concept.html` · `/about.html` · `/blog.html`
 - **Staff Pages (Sign-In Required):** `/cms` (`/cms.html`) · `/crm` (`/crm.html`) · `/staff-login`
 - **Health Check:** `/healthz` or `/api/health`
 
