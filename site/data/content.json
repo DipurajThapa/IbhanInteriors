@@ -3,15 +3,15 @@
   "studio": "Ibhan Interiors",
   "portfolio": [
     {
-      "id": "godrej-se7en-joka-3bhk",
-      "slug": "godrej-se7en-joka-3bhk",
+      "id": "joka-3bhk-concept",
+      "slug": "joka-3bhk-concept",
       "title": "A 3-BHK Apartment Design Concept for Joka",
       "location": "Joka, South Kolkata",
       "typology": "3-BHK Apartment (~1,380 sq ft Usable Area)",
       "status": "Independent Concept Study",
       "is_concept": true,
       "summary": "This independent concept study shows one practical way to lay out a 3-BHK flat in Joka — planning the parallel kitchen, bedroom wardrobes, study space, and daylight flow.",
-      "url": "/portfolio/godrej-se7en-joka-3bhk.html",
+      "url": "/portfolio/joka-3bhk-concept.html",
       "cover_image": "/assets/stills/01_living_dining.webp",
       "highlights": [
         "Fluted timber TV console aligned with bedroom circulation",

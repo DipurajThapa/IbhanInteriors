@@ -913,7 +913,7 @@ class AuditRegressionTest(unittest.TestCase):
             ("/services/false-ceiling-lighting.html", False),
             ("/services/home-renovation.html", False),
             ("/services/living-balcony-pooja.html", False),
-            ("/portfolio/godrej-se7en-joka-3bhk.html", False),
+            ("/portfolio/joka-3bhk-concept.html", False),
             ("/blog.html", False),
             ("/privacy.html", False),
             ("/terms.html", False),
@@ -934,6 +934,54 @@ class AuditRegressionTest(unittest.TestCase):
                 self.assertGreater(len(body), 100)
                 self.assertLess(elapsed_ms, 500.0, f"Slow page response on {path}: {elapsed_ms:.1f}ms")
 
+
+    def test_17_partner_referral_redirect_and_address(self) -> None:
+        # Old developer-named concept URL redirects permanently to the neutral one.
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                return None
+
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        try:
+            opener.open(f"{self.base_url}/portfolio/godrej-se7en-joka-3bhk.html", timeout=5)
+            self.fail("expected a redirect")
+        except urllib.error.HTTPError as exc:
+            self.assertEqual(exc.code, 301)
+            self.assertEqual(exc.headers.get("Location"), "/portfolio/joka-3bhk-concept.html")
+
+        # Partner page is served and kept out of search results.
+        status, html = self._request("GET", "/partners/se7en.html")
+        self.assertEqual(status, 200)
+        self.assertIn("partnerReferralForm", html)
+        self.assertIn("noindex", html)
+
+        # A partner referral lands in the CRM as builder outreach.
+        status, data = self._request(
+            "POST",
+            "/api/enquiries",
+            {
+                "name": "Referred Buyer",
+                "phone": "+91 98300 11223",
+                "audience_tag": "Builder",
+                "project_location": "Joka · Tower 3",
+                "brief": "Partner referral: Full-home interiors. Buyer consent confirmed.",
+                "submission_id": "partner-ref-test-1",
+                "landing_page": "/partners/se7en.html",
+                "cta_source": "partner_referral_form",
+                "utm_source": "builder-partner",
+                "utm_medium": "referral",
+            },
+        )
+        self.assertIn(status, (200, 201))
+        self.assertTrue(data.get("saved"))
+
+        # Public pages carry the Joka address and no old address or Lake Gardens.
+        for path in ("/", "/about.html", "/js/common.js", "/js/site-config.js"):
+            status, text = self._request("GET", path)
+            self.assertEqual(status, 200)
+            self.assertNotIn("Lake Gardens", text, path)
+            self.assertNotIn("Studio 3B", text, path)
+            self.assertNotIn("700045", text, path)
 
 if __name__ == "__main__":
     unittest.main()

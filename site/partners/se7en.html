@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Partner Referrals | Ibhan Interiors</title>
+  <meta name="description" content="Refer a new-home buyer to Ibhan Interiors in under a minute. We reply within 2 working hours and share a short status note at each stage." />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0E1F3D" />
+  <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/assets/brand/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css?v=20261208m" />
+</head>
+<body>
+  <div data-global-header></div>
+  <main>
+    <section class="page-hero">
+      <div class="container">
+        <p class="eyebrow">For partner sales teams</p>
+        <h1>Interiors partner.</h1>
+        <p style="color: var(--ink-muted); max-width: 620px; margin-top: 12px;">Refer a buyer in under a minute. We reply within 2 working hours and send you a short status note at each stage.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container" style="max-width: 1000px;">
+        <div class="ledger ledger--4col" role="list" aria-label="How referrals work" style="margin-bottom: 40px;">
+          <div class="ledger__cell" role="listitem"><span class="ledger__label">Step 01</span><span class="ledger__sub">Share the buyer’s details, with their consent.</span></div>
+          <div class="ledger__cell" role="listitem"><span class="ledger__label">Step 02</span><span class="ledger__sub">We reply within 2 working hours.</span></div>
+          <div class="ledger__cell" role="listitem"><span class="ledger__label">Step 03</span><span class="ledger__sub">You receive a status note at each stage.</span></div>
+          <div class="ledger__cell" role="listitem"><span class="ledger__label">Step 04</span><span class="ledger__sub">The buyer contracts directly with Ibhan Interiors.</span></div>
+        </div>
+
+        <form class="enquiry-form" id="partnerReferralForm" novalidate style="max-width: 720px;">
+          <h2 style="margin-bottom: 16px;">Refer a buyer</h2>
+          <div class="form-row-2">
+            <div class="field"><label for="refName">Your name *</label><input id="refName" name="referrer_name" type="text" required autocomplete="name" placeholder="Sales team member" /></div>
+            <div class="field"><label for="refContact">Your phone *</label><input id="refContact" name="referrer_phone" type="tel" required placeholder="+91 ..." /></div>
+          </div>
+          <div class="form-row-2">
+            <div class="field"><label for="buyerName">Buyer’s name *</label><input id="buyerName" name="name" type="text" required placeholder="Full name" /></div>
+            <div class="field"><label for="buyerPhone">Buyer’s phone *</label><input id="buyerPhone" name="phone" type="tel" required placeholder="+91 ..." /></div>
+          </div>
+          <div class="form-row-2">
+            <div class="field"><label for="buyerTower">Tower and unit <span class="field__opt">(Optional)</span></label><input id="buyerTower" name="tower" type="text" placeholder="e.g., Tower 3, 3 BHK" /></div>
+            <div class="field"><label for="buyerPossession">Possession month <span class="field__opt">(Optional)</span></label><input id="buyerPossession" name="target_start_date" type="month" /></div>
+          </div>
+          <div class="field">
+            <label for="buyerNeed">What the buyer needs *</label>
+            <select id="buyerNeed" name="need" required>
+              <option value="Full-home interiors">Full-home interiors</option>
+              <option value="Modular kitchen">Modular kitchen</option>
+              <option value="Wardrobes and storage">Wardrobes and storage</option>
+              <option value="Design only (drawings and quote)">Design only (drawings and quote)</option>
+              <option value="Not sure yet">Not sure yet</option>
+            </select>
+          </div>
+          <label style="display: flex; gap: 10px; align-items: flex-start; margin: 12px 0;">
+            <input type="checkbox" name="consent" id="buyerConsent" required style="margin-top: 4px;" />
+            <span>The buyer has agreed that I can share their details with Ibhan Interiors for this enquiry.</span>
+          </label>
+          <p class="form-privacy">Details are used only to contact the buyer about this request. Read our <a href="/privacy.html">Privacy Policy</a>.</p>
+          <button type="submit" class="btn btn--solid" id="partnerSubmit">Send referral</button>
+          <div id="partnerStatus" role="status" aria-live="polite" hidden style="margin-top: 16px;"></div>
+        </form>
+      </div>
+    </section>
+  </main>
+  <div data-global-footer></div>
+  <div data-global-enquiry></div>
+
+  <script src="/js/icons.js?v=20261208m" defer></script>
+  <script src="/js/site-config.js?v=20261208m" defer></script>
+  <script src="/js/common.js?v=20261208m" defer></script>
+  <script>
+    (function () {
+      const form = document.getElementById('partnerReferralForm');
+      const statusBox = document.getElementById('partnerStatus');
+      const btn = document.getElementById('partnerSubmit');
+      const params = new URLSearchParams(window.location.search);
+      const submissionId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now());
+
+      function show(msg, ok) {
+        statusBox.hidden = false;
+        statusBox.textContent = msg;
+        statusBox.style.color = ok ? 'var(--ib-sapphire)' : 'var(--ib-terracotta)';
+      }
+
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const get = (k) => String(fd.get(k) || '').trim();
+        if (!get('referrer_name') || !get('referrer_phone') || !get('name') || !get('phone')) {
+          show('Please fill in your name and phone, and the buyer’s name and phone.', false);
+          return;
+        }
+        if (!fd.get('consent')) {
+          show('Please confirm the buyer has agreed to share their details.', false);
+          return;
+        }
+        const tower = get('tower');
+        const payload = {
+          name: get('name'),
+          phone: get('phone'),
+          audience_tag: 'Builder',
+          project_location: tower ? 'Joka · ' + tower : 'Joka',
+          brief: 'Partner referral: ' + get('need') + '. Referred by ' + get('referrer_name') + ' (' + get('referrer_phone') + '). Buyer consent confirmed.',
+          target_start_date: get('target_start_date'),
+          submission_id: submissionId,
+          landing_page: window.location.pathname,
+          cta_source: 'partner_referral_form',
+          utm_source: params.get('utm_source') || 'builder-partner',
+          utm_medium: params.get('utm_medium') || 'referral',
+          utm_campaign: params.get('utm_campaign') || 'partner-pilot',
+          referrer: document.referrer || '',
+        };
+        btn.disabled = true;
+        btn.textContent = 'Sending...';
+        try {
+          const res = await fetch('/api/enquiries', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.saved !== true) {
+            show(data.error || 'We could not save the referral. Please retry, or WhatsApp us the details.', false);
+            return;
+          }
+          form.reset();
+          show('Thank you. Referral received. We will contact the buyer within 2 working hours and update you.', true);
+        } catch (_) {
+          show('Network error. Nothing was lost. Please retry, or WhatsApp us the details.', false);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Send referral';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -565,7 +565,7 @@ STARTER_BLOG_POSTS: list[dict[str, Any]] = [
             },
             {
                 "type": "image",
-                "url": "/assets/godrej-se7en-3bhk-plan.webp",
+                "url": "/assets/joka-3bhk-concept-plan.webp",
                 "caption": "Independent 3-BHK concept floor plan showing room circulation, wet zones, and furniture clearances."
             },
             {
@@ -699,6 +699,12 @@ STAGE_FOLLOWUP_DAYS = {
     "Contacted": 2,
     "Consultation": 2,
     "Proposal": 3,
+}
+
+# Old public URLs that moved. Keeps shared links and search results working.
+LEGACY_REDIRECTS = {
+    "/portfolio/godrej-se7en-joka-3bhk.html": "/portfolio/joka-3bhk-concept.html",
+    "/partners/se7en": "/partners/se7en.html",
 }
 
 SOUTH_CORRIDOR_KEYS = (
@@ -2447,6 +2453,16 @@ class IbhanHandler(SimpleHTTPRequestHandler):
         # Block hidden dotfiles and raw data files from static serving
         if "/." in norm_path or norm_path.startswith("/data/"):
             self._send_json(404, {"error": "Not found"})
+            return
+
+        if norm_path in LEGACY_REDIRECTS:
+            target = LEGACY_REDIRECTS[norm_path]
+            if parsed.query:
+                target = f"{target}?{parsed.query}"
+            self.send_response(301)
+            self.send_header("Location", target)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
             return
 
         if norm_path in ("/crm.html", "/cms.html", "/crm", "/cms", "/staff-login"):

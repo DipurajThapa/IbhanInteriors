@@ -3892,3 +3892,14 @@ dialog.gallery-lightbox::backdrop {
   flex-shrink: 0;
   padding: 8px 12px;
 }
+
+/* Small phones: keep header and hero buttons inside the screen */
+.btn__label--short { display: none; }
+@media (max-width: 480px) {
+  .btn--contact .btn__label--long { display: none; }
+  .btn--contact .btn__label--short { display: inline; }
+  .callout .callout__actions .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}

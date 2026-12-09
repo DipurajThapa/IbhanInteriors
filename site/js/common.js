@@ -27,7 +27,7 @@
     <nav class="nav-capsule" aria-label="Primary navigation">
       <a class="nav-capsule__link${cls(isHome)}" href="/#top">Home</a>
       <a class="nav-capsule__link${cls(isServices)}" href="/services.html">Services</a>
-      <a class="nav-capsule__link${cls(isPortfolio)}" href="/portfolio/godrej-se7en-joka-3bhk.html">Design Concept</a>
+      <a class="nav-capsule__link${cls(isPortfolio)}" href="/portfolio/joka-3bhk-concept.html">Design Concept</a>
       <a class="nav-capsule__link nav-capsule__link--desktop${cls(isAbout)}" href="/about.html">About</a>
       <a class="nav-capsule__link nav-capsule__link--desktop${cls(isBlog)}" href="/blog.html">Guides</a>
       <a class="nav-capsule__link nav-capsule__link--desktop" href="/#contact">Contact</a>
@@ -39,7 +39,7 @@
       </button>
       <span class="topbar__divider" aria-hidden="true"></span>
       <button type="button" class="btn btn--contact" data-open-enquiry="Homeowner" data-cta-source="header_discuss_my_home">
-        <span>Request Free Consultation</span>
+        <span class="btn__label--long">Request Free Consultation</span><span class="btn__label--short" aria-hidden="true">Free Consult</span>
         <span class="btn__badge" aria-hidden="true"><i data-lucide="arrow-up-right" class="icon icon--16"></i></span>
       </button>
     </div>
@@ -49,7 +49,7 @@
     <nav class="mobile-drawer__nav">
       <a class="mobile-drawer__link${cls(isHome)}" href="/#top"><span>Home</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
       <a class="mobile-drawer__link${cls(isServices)}" href="/services.html"><span>Services</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
-      <a class="mobile-drawer__link${cls(isPortfolio)}" href="/portfolio/godrej-se7en-joka-3bhk.html"><span>Design Concept</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
+      <a class="mobile-drawer__link${cls(isPortfolio)}" href="/portfolio/joka-3bhk-concept.html"><span>Design Concept</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
       <a class="mobile-drawer__link${cls(isAbout)}" href="/about.html"><span>About</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
       <a class="mobile-drawer__link${cls(isBlog)}" href="/blog.html"><span>Guides</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
       <a class="mobile-drawer__link" href="/#contact"><span>Contact</span><i data-lucide="chevron-right" class="icon icon--16"></i></a>
@@ -109,7 +109,7 @@
           <ul class="footer-links">
             <li><a href="/#top">Home</a></li>
             <li><a href="/services.html">Services</a></li>
-            <li><a href="/portfolio/godrej-se7en-joka-3bhk.html">Design Concept</a></li>
+            <li><a href="/portfolio/joka-3bhk-concept.html">Design Concept</a></li>
             <li><a href="/about.html">About</a></li>
             <li><a href="/blog.html">Guides</a></li>
             <li><a href="/#contact">Request Free Consultation</a></li>
@@ -822,7 +822,7 @@
       keywords: ['real', 'actual', 'completed', 'concept', 'walkthrough', 'render', 'visual', 'visuals', 'photo', 'photos'],
       answer: 'The 3-BHK walkthrough and room visuals on this site are an independent design concept study for Joka, South Kolkata. They illustrate proposed layouts and material choices rather than a completed client site or official developer project.',
       actions: [
-        { type: 'link', label: 'View Joka 3-BHK Concept', href: '/portfolio/godrej-se7en-joka-3bhk.html' },
+        { type: 'link', label: 'View Joka 3-BHK Concept', href: '/portfolio/joka-3bhk-concept.html' },
       ],
     },
     {
