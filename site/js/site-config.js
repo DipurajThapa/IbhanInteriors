@@ -1,11 +1,11 @@
 /* ==========================================================================
-   Ibhan Interiors · Centralized Studio Configuration
-   Replace placeholder contact details below with verified studio details
+   Ibhan Interiors · Centralized Site Configuration
+   Replace placeholder contact details below with verified business details
    before deploying to production.
    ========================================================================== */
 window.IBHAN_CONFIG = {
   brandName: 'Ibhan Interiors',
-  studioTagline: 'Residential Interior Design & Turnkey Studio',
+  studioTagline: 'Residential Interior Design & Turnkey Interiors',
   serviceAreas: [
     'Behala',
     'Parnasree',
@@ -15,7 +15,6 @@ window.IBHAN_CONFIG = {
     'Pailan',
     'Amtala',
     'Tollygunge',
-    'Lake Gardens',
     'Kudghat',
     'Bansdroni',
     'Naktala',
@@ -25,7 +24,7 @@ window.IBHAN_CONFIG = {
   phoneHref: 'tel:+919611987667',
   whatsappNumber: '919611987667',
   email: 'ibhaninteriors@gmail.com',
-  address: 'Studio 3B, Lake Gardens, Kolkata 700045',
+  address: 'Joka, Kolkata 700104',
   apiBase: '/api',
   whatsappMessages: {
     Homeowner: 'Hello Ibhan Interiors, I would like to discuss interior design for my home.'

@@ -769,7 +769,7 @@ class AuditRegressionTest(unittest.TestCase):
             {
                 "name": "Appointment Client",
                 "phone": "9830011223",
-                "project_location": "Lake Gardens",
+                "project_location": "Joka",
                 "brief": "3 BHK consultation booking",
                 "appointment_date": "2026-12-20",
                 "appointment_slot": "04:00 PM – 05:00 PM",

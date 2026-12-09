@@ -704,7 +704,7 @@ STAGE_FOLLOWUP_DAYS = {
 SOUTH_CORRIDOR_KEYS = (
     "behala", "thakurpukur", "joka", "amtala", "pailan", "tollygunge",
     "bansdroni", "naktala", "garia", "sonarpur", "parnasree", "sakher bazar",
-    "kudghat", "lake gardens", "godrej se7en", "se7en", "diamond harbour",
+    "kudghat", "godrej se7en", "se7en", "diamond harbour",
 )
 
 
